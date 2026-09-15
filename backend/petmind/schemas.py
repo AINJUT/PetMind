@@ -1,0 +1,193 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .models import AnalysisStatus, FeedbackAgreement, MediaStatus, RiskLevel, UsageScope, VetVisit
+
+
+class ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class GuestSessionOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_at: datetime
+    user_id: str
+
+
+class ConsentUpdate(BaseModel):
+    training_consent: bool
+
+
+class ConsentOut(ORMModel):
+    training_consent: bool
+    training_consent_at: Optional[datetime]
+
+
+class CatCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    sex: Literal["male", "female", "unknown"]
+    birth_date: date
+    breed: Optional[str] = Field(default=None, max_length=100)
+    coat_color: Optional[str] = Field(default=None, max_length=60)
+    coat_length: Optional[Literal["short", "long", "unknown"]] = None
+    neutered: Optional[bool] = None
+    weight_kg: Optional[Decimal] = Field(default=None, gt=0, le=30)
+    chronic_conditions: Optional[str] = Field(default=None, max_length=2000)
+    recent_surgery: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_birth_date(self):
+        if self.birth_date > date.today():
+            raise ValueError("birth_date cannot be in the future")
+        return self
+
+
+class CatUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    sex: Optional[Literal["male", "female", "unknown"]] = None
+    birth_date: Optional[date] = None
+    breed: Optional[str] = Field(default=None, max_length=100)
+    coat_color: Optional[str] = Field(default=None, max_length=60)
+    coat_length: Optional[Literal["short", "long", "unknown"]] = None
+    neutered: Optional[bool] = None
+    weight_kg: Optional[Decimal] = Field(default=None, gt=0, le=30)
+    chronic_conditions: Optional[str] = Field(default=None, max_length=2000)
+    recent_surgery: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_birth_date(self):
+        if self.birth_date and self.birth_date > date.today():
+            raise ValueError("birth_date cannot be in the future")
+        return self
+
+
+class CatOut(CatCreate, ORMModel):
+    id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class MediaReserveIn(BaseModel):
+    cat_id: str
+    content_type: Literal["image/jpeg", "image/png", "image/webp"]
+    byte_size: int = Field(gt=0, le=8 * 1024 * 1024)
+    sha256: Optional[str] = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+    usage_scope: UsageScope = UsageScope.analysis_only
+
+
+class MediaOut(ORMModel):
+    id: str
+    cat_id: str
+    object_key: str
+    content_type: str
+    byte_size: int
+    sha256: Optional[str]
+    usage_scope: UsageScope
+    status: MediaStatus
+    upload: Optional[dict] = None
+    created_at: datetime
+
+
+class MediaCompleteIn(BaseModel):
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+
+
+class AnalysisCreate(BaseModel):
+    cat_id: str
+    media_id: str
+    client_request_id: str = Field(min_length=8, max_length=100)
+
+
+class FGSOut(ORMModel):
+    ear_score: int = Field(ge=0, le=2)
+    orbital_score: int = Field(ge=0, le=2)
+    muzzle_score: int = Field(ge=0, le=2)
+    whisker_score: int = Field(ge=0, le=2)
+    head_score: int = Field(ge=0, le=2)
+
+
+class AnalysisOut(ORMModel):
+    id: str
+    cat_id: str
+    media_id: str
+    client_request_id: str
+    status: AnalysisStatus
+    provider: str
+    provider_job_id: Optional[str]
+    quality_score: Optional[int]
+    pain_score: Optional[Decimal]
+    risk_level: Optional[RiskLevel]
+    confidence: Optional[Decimal]
+    explanation: Optional[str]
+    failure_code: Optional[str]
+    model_version: Optional[str]
+    dataset_version: Optional[str]
+    fgs: Optional[FGSOut]
+    created_at: datetime
+    completed_at: Optional[datetime]
+
+
+class ProviderResultIn(BaseModel):
+    status: Literal["succeeded", "unable", "failed"]
+    quality_score: int = Field(ge=0, le=100)
+    pain_score: Optional[Decimal] = Field(default=None, ge=0, le=1)
+    risk_level: Optional[RiskLevel] = None
+    confidence: Optional[Decimal] = Field(default=None, ge=0, le=1)
+    explanation: Optional[str] = Field(default=None, max_length=2000)
+    failure_code: Optional[str] = Field(default=None, max_length=80)
+    model_version: str = Field(min_length=1, max_length=100)
+    dataset_version: str = Field(min_length=1, max_length=100)
+    fgs: Optional[FGSOut] = None
+
+    @model_validator(mode="after")
+    def enforce_result_shape(self):
+        if self.status == "succeeded":
+            if self.quality_score < 60:
+                raise ValueError("quality_score below 60 must produce unable, not succeeded")
+            if None in (self.pain_score, self.risk_level, self.confidence, self.fgs):
+                raise ValueError("succeeded result requires pain_score, risk_level, confidence and fgs")
+            if self.failure_code:
+                raise ValueError("succeeded result cannot include failure_code")
+        else:
+            if any(value is not None for value in (self.pain_score, self.risk_level, self.fgs)):
+                raise ValueError("unable/failed result cannot include pain conclusion or FGS scores")
+            if not self.failure_code:
+                raise ValueError("unable/failed result requires failure_code")
+        return self
+
+
+class FeedbackIn(BaseModel):
+    agreement: FeedbackAgreement
+    vet_visit: VetVisit = VetVisit.undisclosed
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class FeedbackOut(FeedbackIn, ORMModel):
+    analysis_id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class TrendPoint(BaseModel):
+    analysis_id: str
+    observed_at: datetime
+    pain_score: Decimal
+    risk_level: RiskLevel
+    confidence: Decimal
+
+
+class TrendOut(BaseModel):
+    cat_id: str
+    days: int
+    points: List[TrendPoint]
+    baseline: dict = Field(default_factory=lambda: {"status": "not_enabled", "reason": "P1 capability is reserved"})
+
+
+class CapabilityOut(BaseModel):
+    api_version: str
+    face_analysis: dict
+    medical_boundary: str

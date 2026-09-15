@@ -1,0 +1,176 @@
+import enum
+import uuid
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from typing import List, Optional
+
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class UserKind(str, enum.Enum):
+    guest = "guest"
+    registered = "registered"
+
+
+class MediaStatus(str, enum.Enum):
+    reserved = "reserved"
+    uploaded = "uploaded"
+    deleted = "deleted"
+
+
+class UsageScope(str, enum.Enum):
+    analysis_only = "analysis_only"
+    training_opt_in = "training_opt_in"
+
+
+class AnalysisStatus(str, enum.Enum):
+    awaiting_provider = "awaiting_provider"
+    processing = "processing"
+    succeeded = "succeeded"
+    unable = "unable"
+    failed = "failed"
+
+
+class RiskLevel(str, enum.Enum):
+    low = "low"
+    medium = "medium"
+    high = "high"
+
+
+class FeedbackAgreement(str, enum.Enum):
+    agree = "agree"
+    disagree = "disagree"
+    uncertain = "uncertain"
+
+
+class VetVisit(str, enum.Enum):
+    no = "no"
+    yes = "yes"
+    undisclosed = "undisclosed"
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    kind: Mapped[UserKind] = mapped_column(Enum(UserKind), default=UserKind.guest)
+    training_consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    training_consent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    sessions: Mapped[List["Session"]] = relationship(cascade="all, delete-orphan")
+    cats: Mapped[List["Cat"]] = relationship(cascade="all, delete-orphan")
+
+
+class Session(Base):
+    __tablename__ = "sessions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class Cat(Base):
+    __tablename__ = "cats"
+    __table_args__ = (CheckConstraint("weight_kg IS NULL OR weight_kg > 0", name="ck_cat_weight_positive"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    sex: Mapped[str] = mapped_column(String(20))
+    birth_date: Mapped[date] = mapped_column(Date)
+    breed: Mapped[Optional[str]] = mapped_column(String(100))
+    coat_color: Mapped[Optional[str]] = mapped_column(String(60))
+    coat_length: Mapped[Optional[str]] = mapped_column(String(20))
+    neutered: Mapped[Optional[bool]] = mapped_column(Boolean)
+    weight_kg: Mapped[Optional[Decimal]] = mapped_column(Numeric(5, 2))
+    chronic_conditions: Mapped[Optional[str]] = mapped_column(Text)
+    recent_surgery: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    media: Mapped[List["MediaAsset"]] = relationship(cascade="all, delete-orphan")
+    analyses: Mapped[List["Analysis"]] = relationship(cascade="all, delete-orphan")
+
+
+class MediaAsset(Base):
+    __tablename__ = "media_assets"
+    __table_args__ = (CheckConstraint("byte_size > 0 AND byte_size <= 8388608", name="ck_media_size"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cat_id: Mapped[str] = mapped_column(ForeignKey("cats.id", ondelete="CASCADE"), index=True)
+    object_key: Mapped[str] = mapped_column(String(300), unique=True)
+    content_type: Mapped[str] = mapped_column(String(80))
+    byte_size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[Optional[str]] = mapped_column(String(64))
+    usage_scope: Mapped[UsageScope] = mapped_column(Enum(UsageScope), default=UsageScope.analysis_only)
+    status: Mapped[MediaStatus] = mapped_column(Enum(MediaStatus), default=MediaStatus.reserved)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Analysis(Base):
+    __tablename__ = "analyses"
+    __table_args__ = (
+        UniqueConstraint("user_id", "client_request_id", name="uq_analysis_user_request"),
+        Index("ix_analysis_cat_created", "cat_id", "created_at"),
+        CheckConstraint("quality_score IS NULL OR (quality_score >= 0 AND quality_score <= 100)", name="ck_analysis_quality"),
+        CheckConstraint("pain_score IS NULL OR (pain_score >= 0 AND pain_score <= 1)", name="ck_analysis_pain"),
+        CheckConstraint("confidence IS NULL OR (confidence >= 0 AND confidence <= 1)", name="ck_analysis_confidence"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cat_id: Mapped[str] = mapped_column(ForeignKey("cats.id", ondelete="CASCADE"), index=True)
+    media_id: Mapped[str] = mapped_column(ForeignKey("media_assets.id", ondelete="CASCADE"), index=True)
+    client_request_id: Mapped[str] = mapped_column(String(100))
+    status: Mapped[AnalysisStatus] = mapped_column(Enum(AnalysisStatus), default=AnalysisStatus.awaiting_provider)
+    provider: Mapped[str] = mapped_column(String(80), default="reserved")
+    provider_job_id: Mapped[Optional[str]] = mapped_column(String(120))
+    quality_score: Mapped[Optional[int]] = mapped_column(Integer)
+    pain_score: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 5))
+    risk_level: Mapped[Optional[RiskLevel]] = mapped_column(Enum(RiskLevel))
+    confidence: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 5))
+    explanation: Mapped[Optional[str]] = mapped_column(Text)
+    failure_code: Mapped[Optional[str]] = mapped_column(String(80))
+    model_version: Mapped[Optional[str]] = mapped_column(String(100))
+    dataset_version: Mapped[Optional[str]] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    fgs: Mapped[Optional["FGSResult"]] = relationship(cascade="all, delete-orphan", uselist=False)
+    feedback: Mapped[Optional["Feedback"]] = relationship(cascade="all, delete-orphan", uselist=False)
+
+
+class FGSResult(Base):
+    __tablename__ = "fgs_results"
+    __table_args__ = (
+        CheckConstraint("ear_score BETWEEN 0 AND 2", name="ck_fgs_ear"),
+        CheckConstraint("orbital_score BETWEEN 0 AND 2", name="ck_fgs_orbital"),
+        CheckConstraint("muzzle_score BETWEEN 0 AND 2", name="ck_fgs_muzzle"),
+        CheckConstraint("whisker_score BETWEEN 0 AND 2", name="ck_fgs_whisker"),
+        CheckConstraint("head_score BETWEEN 0 AND 2", name="ck_fgs_head"),
+    )
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), primary_key=True)
+    ear_score: Mapped[int] = mapped_column(Integer)
+    orbital_score: Mapped[int] = mapped_column(Integer)
+    muzzle_score: Mapped[int] = mapped_column(Integer)
+    whisker_score: Mapped[int] = mapped_column(Integer)
+    head_score: Mapped[int] = mapped_column(Integer)
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), primary_key=True)
+    agreement: Mapped[FeedbackAgreement] = mapped_column(Enum(FeedbackAgreement))
+    vet_visit: Mapped[VetVisit] = mapped_column(Enum(VetVisit), default=VetVisit.undisclosed)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

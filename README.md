@@ -1,8 +1,8 @@
-# PetMind 交互原型
+# PetMind 猫咪健康观察助手
 
-根据《AI猫咪疼痛健康观察助手 PRD V1.0》制作，原生 HTML/CSS/JavaScript，无需安装依赖。
+根据《AI猫咪疼痛健康观察助手 PRD V1.0》开发。目前包含可交互前端原型，以及 FastAPI 后台数据与接口骨架。
 
-## 启动
+## 前端原型
 
 在本目录运行 `python3 -m http.server 5173 --bind 127.0.0.1`，访问 http://127.0.0.1:5173 。也可直接打开 index.html。
 
@@ -13,3 +13,18 @@
 支持四种演示场景、猫档案编辑、记录详情及删除、7/30/90 日趋势筛选、隐私偏好和全部本地数据删除。电脑与手机响应式布局。默认预置一个示例猫档案与七条演示记录。
 
 这是第一步页面原型。未连接真实检测、FGS 模型、账户认证、相机实时检测、后端或云存储。所有分数均为预设演示数据，不依据上传图片进行医学判断。浏览器文件选择器在支持的移动设备上可提供拍照入口。图片缩小后保存于当前浏览器 localStorage；清理浏览器数据会删除记录。个体基线为后续能力，不伪造基线计算结果。
+
+## 后台数据逻辑
+
+后台位于 `backend/`，实现游客会话、猫咪档案、媒体元数据、分析任务、结果回调、历史趋势、反馈、训练授权与数据删除。详细启动方法和接口边界见 [backend/README.md](backend/README.md)。
+
+当前不实现面部识别、Landmark、FGS 或疼痛模型。分析任务会停在 `awaiting_provider`，等待未来模型服务通过内部接口回传；后台不会根据上传图片伪造识别结果。
+
+```bash
+cd backend
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn petmind.main:app --reload
+```
+
+Swagger 文档：http://127.0.0.1:8000/docs
