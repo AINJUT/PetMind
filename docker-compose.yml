@@ -13,18 +13,83 @@ services:
     volumes:
       - petmind-db:/var/lib/postgresql/data
 
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: petmind-local
+      MINIO_ROOT_PASSWORD: petmind-local-secret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - petmind-media:/data
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - mc alias set local http://minio:9000 petmind-local petmind-local-secret && mc mb --ignore-existing local/petmind && mc cors set local/petmind /config/cors.xml
+    volumes:
+      - ./minio-cors.xml:/config/cors.xml:ro
+
   api:
     build: ./backend
     environment:
       PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
       PETMIND_INTERNAL_API_TOKEN: development-only-change-me
       PETMIND_CORS_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      PETMIND_PUBLIC_API_BASE_URL: http://localhost:8000
+      PETMIND_STORAGE_BACKEND: s3
+      PETMIND_S3_ENDPOINT_URL: http://minio:9000
+      PETMIND_S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
+      PETMIND_S3_BUCKET: petmind
+      PETMIND_S3_ACCESS_KEY: petmind-local
+      PETMIND_S3_SECRET_KEY: petmind-local-secret
+      PETMIND_ANALYSIS_PROVIDER: demo
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "petmind.worker"]
+    environment:
+      PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
+      PETMIND_ANALYSIS_PROVIDER: demo
+      PETMIND_STORAGE_BACKEND: s3
+      PETMIND_S3_ENDPOINT_URL: http://minio:9000
+      PETMIND_S3_BUCKET: petmind
+      PETMIND_S3_ACCESS_KEY: petmind-local
+      PETMIND_S3_SECRET_KEY: petmind-local-secret
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "5173:80"
+    volumes:
+      - ./index.html:/usr/share/nginx/html/index.html:ro
+      - ./style.css:/usr/share/nginx/html/style.css:ro
+      - ./app.js:/usr/share/nginx/html/app.js:ro
+      - ./api-client.js:/usr/share/nginx/html/api-client.js:ro
+    depends_on:
+      - api
 
 volumes:
   petmind-db:
-
+  petmind-media:

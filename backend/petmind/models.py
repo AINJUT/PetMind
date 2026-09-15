@@ -35,6 +35,7 @@ class UsageScope(str, enum.Enum):
 
 
 class AnalysisStatus(str, enum.Enum):
+    queued = "queued"
     awaiting_provider = "awaiting_provider"
     processing = "processing"
     succeeded = "succeeded"
@@ -64,6 +65,8 @@ class User(Base):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     kind: Mapped[UserKind] = mapped_column(Enum(UserKind), default=UserKind.guest)
+    email: Mapped[Optional[str]] = mapped_column(String(254), unique=True, index=True)
+    password_hash: Mapped[Optional[str]] = mapped_column(String(256))
     training_consent: Mapped[bool] = mapped_column(Boolean, default=False)
     training_consent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -77,7 +80,11 @@ class Session(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    refresh_token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    refresh_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    user_agent: Mapped[Optional[str]] = mapped_column(String(300))
+    last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
@@ -113,9 +120,12 @@ class MediaAsset(Base):
     content_type: Mapped[str] = mapped_column(String(80))
     byte_size: Mapped[int] = mapped_column(Integer)
     sha256: Mapped[Optional[str]] = mapped_column(String(64))
+    upload_token_hash: Mapped[Optional[str]] = mapped_column(String(64), unique=True)
     usage_scope: Mapped[UsageScope] = mapped_column(Enum(UsageScope), default=UsageScope.analysis_only)
     status: Mapped[MediaStatus] = mapped_column(Enum(MediaStatus), default=MediaStatus.reserved)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    uploaded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
 
 class Analysis(Base):
@@ -135,6 +145,10 @@ class Analysis(Base):
     status: Mapped[AnalysisStatus] = mapped_column(Enum(AnalysisStatus), default=AnalysisStatus.awaiting_provider)
     provider: Mapped[str] = mapped_column(String(80), default="reserved")
     provider_job_id: Mapped[Optional[str]] = mapped_column(String(120))
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    processing_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False)
     quality_score: Mapped[Optional[int]] = mapped_column(Integer)
     pain_score: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 5))
     risk_level: Mapped[Optional[RiskLevel]] = mapped_column(Enum(RiskLevel))

@@ -1,72 +1,51 @@
 # PetMind Backend
 
-后台数据层实现了游客会话、猫咪档案、媒体元数据、分析任务、FGS 结果、历史趋势、用户反馈、训练授权与删除流程。当前版本不包含猫脸检测、Landmark、FGS 或疼痛模型。
+后台实现邮箱账户、游客升级、令牌轮换、会话撤销、猫咪档案、媒体对象、持久化分析任务、首页汇总、历史趋势、反馈、训练授权、限流与删除流程。
 
 ## 本地启动
 
-```bash
-cd backend
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp .env.example .env
-.venv/bin/uvicorn petmind.main:app --reload
-```
+    cd backend
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements.txt
+    cp .env.example .env
+    .venv/bin/uvicorn petmind.main:app --reload
 
-默认使用 `sqlite:///./petmind.db`。启动后访问：
+另开终端启动任务进程：
 
-- API 文档：http://127.0.0.1:8000/docs
-- 健康检查：http://127.0.0.1:8000/api/v1/health
-- 能力声明：http://127.0.0.1:8000/api/v1/capabilities
+    cd backend
+    .venv/bin/python -m petmind.worker
 
-也可在仓库根目录执行 `docker compose up --build`，使用 PostgreSQL 16。
+默认使用 SQLite。API 文档为 http://127.0.0.1:8000/docs 。仓库根目录运行 docker compose up --build 可一次启动页面、API、任务进程、PostgreSQL 16 和 MinIO。
 
 ## 业务流程
 
-1. `POST /api/v1/sessions/guest` 获取游客令牌。
-2. `POST /api/v1/cats` 创建猫咪档案。
-3. `POST /api/v1/media/reservations` 预留图片元数据；对象存储上传 URL 当前明确为空。
-4. 对象存储适配器确认上传后，使用内部令牌调用 `POST /internal/v1/media/{media_id}/complete`。客户端不能自行将媒体标记为已上传。
-5. `POST /api/v1/analyses` 创建幂等分析任务。当前任务停在 `awaiting_provider`。
-6. 未来 AI 服务按 `POST /internal/v1/analyses/{analysis_id}/result` 契约回传结果。
-7. 客户端读取历史/趋势，并通过 `PUT /api/v1/analyses/{analysis_id}/feedback` 保存反馈。
+1. 创建游客会话，或通过邮箱注册和登录。
+2. 创建猫咪档案。
+3. 预留媒体并获得一次性本地上传地址或 S3 预签名地址。
+4. 上传后由服务端验证类型、大小和 SHA-256。
+5. 创建幂等分析任务，由持久化任务进程消费。
+6. 客户端轮询结果、写入反馈，并读取首页汇总、历史和趋势。
 
-除游客会话、健康检查和能力声明外，业务接口都要求：
+除健康检查、能力声明和登录入口外，业务接口要求 Bearer 访问令牌。模型结果回调额外要求 X-Internal-Token。
 
-```http
-Authorization: Bearer <access_token>
-```
+## AI 接口边界
 
-内部模型回调要求：
+当前不包含猫脸检测、Landmark、FGS 或疼痛模型。默认预留 Provider 不运行识别算法。开发环境的合约模拟 Provider 只返回固定测试数据，不读取图片，并写入 simulated=true。生产环境禁止启用模拟 Provider。
 
-```http
-X-Internal-Token: <PETMIND_INTERNAL_API_TOKEN>
-```
+成功结果必须包含照片质量、五项 FGS、pain_score、风险、可信度、模型版本和数据集版本。低质量结果必须返回 unable，且不允许包含 FGS 或疼痛结论。
 
-## 已冻结的 AI 接口边界
+## 数据与权限
 
-`petmind.ai.AnalysisProvider` 只接收 `analysis_id` 与对象存储键，返回供应方任务标识。默认 `ReservedAnalysisProvider` 不运行任何识别算法，也不生成模拟医学结果。
-
-模型回调支持三种终态：
-
-- `succeeded`：照片质量分必须不低于 60，并同时提供五项 FGS、`pain_score`、风险、可信度、模型版本和数据集版本。
-- `unable`：不允许提供 FGS 或疼痛结论，必须提供失败原因。
-- `failed`：不允许提供 FGS 或疼痛结论，必须提供技术失败原因。
-
-风险阈值不在后台硬编码，未来由经过验证与校准的模型版本负责输出。后台只执行结果形态、质量门控、版本追踪和数据归属校验。
-
-## 数据与隐私边界
-
-- 所有猫咪、媒体和分析记录都按当前 `user_id` 查询，跨用户访问返回 404。
-- 媒体默认 `analysis_only`；选择 `training_opt_in` 前必须已有用户授权。撤回授权会把该用户既有媒体降级为 `analysis_only`。
-- 删除猫咪会级联删除其媒体、分析结果和反馈。
-- 删除账户要求显式请求头 `X-Confirm-Delete: DELETE`，并级联删除账户数据。
-- 图片二进制不写入数据库；当前只保存对象键、类型、大小和哈希。
+- 资源按当前 user_id 查询，跨用户访问返回 404。
+- 刷新令牌每次使用都会轮换；退出和远程撤销会使会话失效。
+- 媒体上传令牌只能使用一次；对象上传后校验大小和哈希。
+- 训练授权与单次分析分离，默认关闭；撤回后既有媒体降级为 analysis_only。
+- 删除猫咪或账户会级联删除媒体、分析、反馈和会话。
+- 登录和分析入口有独立限流。
 
 ## 测试
 
-```bash
-cd backend
-.venv/bin/pytest -q
-```
+    cd backend
+    .venv/bin/pytest -q
 
-测试覆盖用户隔离、幂等任务、完整结果回调、低质量拒识、无法判断不输出评分、反馈、趋势和删除确认。
+测试覆盖账户注册登录、游客升级、令牌轮换、会话撤销、用户隔离、一次性上传令牌、任务处理、幂等任务、低质量拒识、无法判断、反馈、首页汇总、趋势和删除确认。

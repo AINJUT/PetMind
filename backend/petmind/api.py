@@ -1,18 +1,23 @@
 import hmac
-from datetime import datetime
+import hashlib
+import base64
+import json
+from datetime import datetime, timedelta
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
-from sqlalchemy import select, update
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from .ai import ReservedAnalysisProvider
 from .config import get_settings
 from .database import get_db
-from .models import Analysis, AnalysisStatus, Cat, MediaAsset, MediaStatus, UsageScope, User, utcnow
+from .models import Analysis, AnalysisStatus, Cat, MediaAsset, MediaStatus, Session as AuthSession, UsageScope, User, UserKind, utcnow
+from .rate_limit import analysis_rate_limit, auth_rate_limit
 from .schemas import (
     AnalysisCreate,
     AnalysisOut,
+    AnalysisPage,
     CapabilityOut,
     CatCreate,
     CatOut,
@@ -21,15 +26,31 @@ from .schemas import (
     ConsentUpdate,
     FeedbackIn,
     FeedbackOut,
-    GuestSessionOut,
+    HomeSummaryOut,
+    LoginIn,
     MediaCompleteIn,
     MediaOut,
     MediaReserveIn,
     ProviderResultIn,
+    RefreshIn,
+    RegisterIn,
+    SessionOut,
+    SessionTokensOut,
     TrendOut,
     TrendPoint,
 )
-from .security import create_guest_session, current_user
+from .security import (
+    AuthContext,
+    create_guest_session,
+    current_auth,
+    current_user,
+    hash_password,
+    hash_token,
+    issue_session,
+    normalize_email,
+    rotate_session,
+    verify_password,
+)
 from .services import (
     apply_provider_result,
     create_analysis,
@@ -41,11 +62,38 @@ from .services import (
     save_feedback,
     trend_query,
 )
+from .storage import LocalStorageProvider, get_storage
 
 
 router = APIRouter(prefix="/api/v1")
 internal_router = APIRouter(prefix="/internal/v1")
 provider = ReservedAnalysisProvider()
+
+
+def token_output(user, auth_session, access_token, refresh_token):
+    return SessionTokensOut(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        access_expires_at=auth_session.expires_at,
+        refresh_expires_at=auth_session.refresh_expires_at,
+        user_id=user.id,
+        user_kind=user.kind,
+        email=user.email,
+    )
+
+
+def encode_cursor(item: Analysis) -> str:
+    raw = json.dumps({"created_at": item.created_at.isoformat(), "id": item.id}, separators=(",", ":"))
+    return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
+
+
+def decode_cursor(value: str):
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        return datetime.fromisoformat(payload["created_at"]), payload["id"]
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid cursor")
 
 
 def verify_internal_token(x_internal_token: Optional[str] = Header(default=None)):
@@ -73,10 +121,96 @@ def capabilities():
     }
 
 
-@router.post("/sessions/guest", response_model=GuestSessionOut, status_code=status.HTTP_201_CREATED)
-def create_guest(db: Session = Depends(get_db)):
-    user, auth_session, raw_token = create_guest_session(db)
-    return GuestSessionOut(access_token=raw_token, expires_at=auth_session.expires_at, user_id=user.id)
+@router.post(
+    "/sessions/guest",
+    response_model=SessionTokensOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(auth_rate_limit)],
+)
+def create_guest(request: Request, db: Session = Depends(get_db)):
+    user, auth_session, access_token, refresh_token = create_guest_session(db, request.headers.get("user-agent"))
+    return token_output(user, auth_session, access_token, refresh_token)
+
+
+@router.post(
+    "/auth/register",
+    response_model=SessionTokensOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(auth_rate_limit)],
+)
+def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    email = normalize_email(body.email)
+    if db.scalar(select(User.id).where(User.email == email)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="email is already registered")
+    user = User(kind=UserKind.registered, email=email, password_hash=hash_password(body.password))
+    db.add(user)
+    db.flush()
+    auth_session, access_token, refresh_token = issue_session(db, user, request.headers.get("user-agent"))
+    return token_output(user, auth_session, access_token, refresh_token)
+
+
+@router.post("/auth/login", response_model=SessionTokensOut, dependencies=[Depends(auth_rate_limit)])
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == normalize_email(body.email), User.deleted_at.is_(None)))
+    if not user or not user.password_hash or not verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid email or password")
+    auth_session, access_token, refresh_token = issue_session(db, user, request.headers.get("user-agent"))
+    return token_output(user, auth_session, access_token, refresh_token)
+
+
+@router.post("/auth/upgrade", response_model=SessionTokensOut, status_code=status.HTTP_201_CREATED)
+def upgrade_guest(
+    body: RegisterIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: AuthContext = Depends(current_auth),
+):
+    if auth.user.kind != UserKind.guest:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="account is already registered")
+    email = normalize_email(body.email)
+    if db.scalar(select(User.id).where(User.email == email)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="email is already registered")
+    auth.user.kind = UserKind.registered
+    auth.user.email = email
+    auth.user.password_hash = hash_password(body.password)
+    auth.session.revoked_at = utcnow()
+    db.flush()
+    new_session, access_token, refresh_token = issue_session(db, auth.user, request.headers.get("user-agent"))
+    return token_output(auth.user, new_session, access_token, refresh_token)
+
+
+@router.post("/sessions/refresh", response_model=SessionTokensOut, dependencies=[Depends(auth_rate_limit)])
+def refresh_session(body: RefreshIn, request: Request, db: Session = Depends(get_db)):
+    user, auth_session, access_token, refresh_token = rotate_session(db, body.refresh_token, request.headers.get("user-agent"))
+    return token_output(user, auth_session, access_token, refresh_token)
+
+
+@router.get("/sessions", response_model=List[SessionOut])
+def list_sessions(db: Session = Depends(get_db), auth: AuthContext = Depends(current_auth)):
+    return list(
+        db.scalars(
+            select(AuthSession)
+            .where(AuthSession.user_id == auth.user.id, AuthSession.revoked_at.is_(None))
+            .order_by(AuthSession.created_at.desc())
+        )
+    )
+
+
+@router.delete("/sessions/current", status_code=status.HTTP_204_NO_CONTENT)
+def logout_current(db: Session = Depends(get_db), auth: AuthContext = Depends(current_auth)):
+    auth.session.revoked_at = utcnow()
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_session(session_id: str, db: Session = Depends(get_db), auth: AuthContext = Depends(current_auth)):
+    target = db.scalar(select(AuthSession).where(AuthSession.id == session_id, AuthSession.user_id == auth.user.id))
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session not found")
+    target.revoked_at = utcnow()
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me/consents", response_model=ConsentOut)
@@ -151,9 +285,9 @@ def delete_cat(cat_id: str, db: Session = Depends(get_db), user: User = Depends(
 
 @router.post("/media/reservations", response_model=MediaOut, status_code=status.HTTP_201_CREATED)
 def create_media_reservation(body: MediaReserveIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    media = reserve_media(db, user, body)
+    media, raw_upload_token = reserve_media(db, user, body)
     output = MediaOut.model_validate(media)
-    output.upload = {"status": "reserved", "method": "PUT", "url": None, "note": "object storage adapter not configured"}
+    output.upload = get_storage().upload_descriptor(media, raw_upload_token)
     return output
 
 
@@ -162,40 +296,104 @@ def get_media(media_id: str, db: Session = Depends(get_db), user: User = Depends
     return owned_media(db, user, media_id)
 
 
-@internal_router.post(
-    "/media/{media_id}/complete",
-    response_model=MediaOut,
-    dependencies=[Depends(verify_internal_token)],
-)
-def complete_media(media_id: str, body: MediaCompleteIn, db: Session = Depends(get_db)):
+@router.put("/media/{media_id}/content", response_model=MediaOut)
+async def upload_local_media(media_id: str, upload_token: str, request: Request, db: Session = Depends(get_db)):
     media = db.get(MediaAsset, media_id)
-    if not media:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="media not found")
-    if media.status == MediaStatus.deleted:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media was deleted")
-    media.sha256 = body.sha256.lower()
+    if not media or not media.upload_token_hash or not hmac.compare_digest(media.upload_token_hash, hash_token(upload_token)):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="upload reservation not found")
+    storage = get_storage()
+    if not isinstance(storage, LocalStorageProvider):
+        raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, detail="use the presigned object-storage URL")
+    if media.status == MediaStatus.uploaded:
+        return media
+    if request.headers.get("content-type", "").split(";", 1)[0].lower() != media.content_type:
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="content type does not match reservation")
+    target = storage.path_for(media)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(target.suffix + ".upload")
+    digest = hashlib.sha256()
+    written = 0
+    try:
+        with temporary.open("wb") as output:
+            async for chunk in request.stream():
+                written += len(chunk)
+                if written > media.byte_size or written > 8 * 1024 * 1024:
+                    raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="uploaded content is too large")
+                digest.update(chunk)
+                output.write(chunk)
+        if written != media.byte_size or digest.hexdigest() != media.sha256:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="uploaded content size or sha256 does not match reservation")
+        temporary.replace(target)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
     media.status = MediaStatus.uploaded
+    media.uploaded_at = utcnow()
+    media.upload_token_hash = None
     db.commit()
     db.refresh(media)
     return media
 
 
-@router.post("/analyses", response_model=AnalysisOut, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/media/{media_id}/complete", response_model=MediaOut)
+def complete_presigned_media(media_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    media = owned_media(db, user, media_id)
+    if media.status == MediaStatus.deleted:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media was deleted")
+    if not get_storage().verify_uploaded(media):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="object storage upload is not complete or does not match")
+    media.status = MediaStatus.uploaded
+    media.uploaded_at = utcnow()
+    media.upload_token_hash = None
+    db.commit()
+    db.refresh(media)
+    return media
+
+
+@router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_media(media_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    media = owned_media(db, user, media_id)
+    linked = db.scalar(select(Analysis.id).where(Analysis.media_id == media.id).limit(1))
+    if linked:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="delete the linked analysis before deleting its media")
+    get_storage().delete(media)
+    media.status = MediaStatus.deleted
+    media.deleted_at = utcnow()
+    media.upload_token_hash = None
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/analyses",
+    response_model=AnalysisOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(analysis_rate_limit)],
+)
 def submit_analysis(body: AnalysisCreate, db: Session = Depends(get_db), user: User = Depends(current_user)):
     return create_analysis(db, user, body, provider)
 
 
-@router.get("/analyses", response_model=List[AnalysisOut])
+@router.get("/analyses", response_model=AnalysisPage)
 def list_analyses(
     cat_id: Optional[str] = None,
     analysis_status: Optional[AnalysisStatus] = Query(default=None, alias="status"),
+    cursor: Optional[str] = None,
     limit: int = Query(default=50, ge=1, le=100),
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
     if cat_id:
         owned_cat(db, user, cat_id)
-    return list(db.scalars(list_analyses_query(user, cat_id, analysis_status).limit(limit)))
+    query = list_analyses_query(user, cat_id, analysis_status)
+    if cursor:
+        cursor_time, cursor_id = decode_cursor(cursor)
+        query = query.where(
+            or_(Analysis.created_at < cursor_time, and_(Analysis.created_at == cursor_time, Analysis.id < cursor_id))
+        )
+    items = list(db.scalars(query.limit(limit + 1)))
+    next_cursor = encode_cursor(items[limit - 1]) if len(items) > limit else None
+    return AnalysisPage(items=items[:limit], next_cursor=next_cursor)
 
 
 @router.get("/analyses/{analysis_id}", response_model=AnalysisOut)
@@ -228,6 +426,8 @@ def get_trend(
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
+    if days not in (7, 30, 90):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="days must be 7, 30 or 90")
     owned_cat(db, user, cat_id)
     analyses = list(db.scalars(trend_query(user, cat_id, days)))
     return TrendOut(
@@ -243,6 +443,43 @@ def get_trend(
             )
             for item in analyses
         ],
+    )
+
+
+@router.get("/cats/{cat_id}/home-summary", response_model=HomeSummaryOut)
+def get_home_summary(cat_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    owned_cat(db, user, cat_id)
+    terminal = (AnalysisStatus.succeeded, AnalysisStatus.unable)
+    latest = db.scalar(
+        select(Analysis)
+        .options(selectinload(Analysis.fgs), selectinload(Analysis.feedback))
+        .where(Analysis.user_id == user.id, Analysis.cat_id == cat_id, Analysis.status.in_(terminal))
+        .order_by(Analysis.created_at.desc())
+        .limit(1)
+    )
+    today = utcnow().date()
+    successful = list(
+        db.scalars(
+            select(Analysis.created_at).where(
+                Analysis.user_id == user.id,
+                Analysis.cat_id == cat_id,
+                Analysis.status.in_(terminal),
+                Analysis.created_at >= utcnow().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),
+            )
+        )
+    )
+    total = db.scalar(
+        select(func.count()).select_from(Analysis).where(
+            Analysis.user_id == user.id, Analysis.cat_id == cat_id, Analysis.status.in_(terminal)
+        )
+    )
+    observed_dates = {value.date() for value in successful}
+    return HomeSummaryOut(
+        cat_id=cat_id,
+        observed_today=today in observed_dates,
+        latest_analysis=latest,
+        total_observations=total or 0,
+        observed_days_last_7=len(observed_dates),
     )
 
 

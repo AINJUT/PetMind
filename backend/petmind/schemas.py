@@ -4,18 +4,44 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .models import AnalysisStatus, FeedbackAgreement, MediaStatus, RiskLevel, UsageScope, VetVisit
+from .models import AnalysisStatus, FeedbackAgreement, MediaStatus, RiskLevel, UsageScope, UserKind, VetVisit
 
 
 class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class GuestSessionOut(BaseModel):
+class SessionTokensOut(BaseModel):
     access_token: str
+    refresh_token: str
     token_type: str = "bearer"
-    expires_at: datetime
+    access_expires_at: datetime
+    refresh_expires_at: datetime
     user_id: str
+    user_kind: UserKind
+    email: Optional[str] = None
+
+
+class RegisterIn(BaseModel):
+    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginIn(RegisterIn):
+    pass
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(min_length=32, max_length=200)
+
+
+class SessionOut(ORMModel):
+    id: str
+    expires_at: datetime
+    refresh_expires_at: datetime
+    user_agent: Optional[str]
+    last_used_at: datetime
+    created_at: datetime
 
 
 class ConsentUpdate(BaseModel):
@@ -75,7 +101,7 @@ class MediaReserveIn(BaseModel):
     cat_id: str
     content_type: Literal["image/jpeg", "image/png", "image/webp"]
     byte_size: int = Field(gt=0, le=8 * 1024 * 1024)
-    sha256: Optional[str] = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     usage_scope: UsageScope = UsageScope.analysis_only
 
 
@@ -100,6 +126,7 @@ class AnalysisCreate(BaseModel):
     cat_id: str
     media_id: str
     client_request_id: str = Field(min_length=8, max_length=100)
+    demo_scenario: Optional[Literal["low", "medium", "high", "unable"]] = None
 
 
 class FGSOut(ORMModel):
@@ -118,6 +145,8 @@ class AnalysisOut(ORMModel):
     status: AnalysisStatus
     provider: str
     provider_job_id: Optional[str]
+    attempt_count: int
+    simulated: bool
     quality_score: Optional[int]
     pain_score: Optional[Decimal]
     risk_level: Optional[RiskLevel]
@@ -191,3 +220,16 @@ class CapabilityOut(BaseModel):
     api_version: str
     face_analysis: dict
     medical_boundary: str
+
+
+class AnalysisPage(BaseModel):
+    items: List[AnalysisOut]
+    next_cursor: Optional[str]
+
+
+class HomeSummaryOut(BaseModel):
+    cat_id: str
+    observed_today: bool
+    latest_analysis: Optional[AnalysisOut]
+    total_observations: int
+    observed_days_last_7: int

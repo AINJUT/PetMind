@@ -1,3 +1,4 @@
+import secrets
 from datetime import timedelta
 from typing import Optional
 
@@ -6,7 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .ai import AnalysisProvider
+from .config import get_settings
 from .models import Analysis, AnalysisStatus, Cat, Feedback, FGSResult, MediaAsset, MediaStatus, User, new_id, utcnow
+from .security import hash_token
 from .schemas import AnalysisCreate, FeedbackIn, MediaReserveIn, ProviderResultIn
 
 
@@ -35,7 +38,7 @@ def owned_analysis(db: Session, user: User, analysis_id: str) -> Analysis:
     return analysis
 
 
-def reserve_media(db: Session, user: User, body: MediaReserveIn) -> MediaAsset:
+def reserve_media(db: Session, user: User, body: MediaReserveIn):
     owned_cat(db, user, body.cat_id)
     if body.usage_scope.value == "training_opt_in" and not user.training_consent:
         raise HTTPException(
@@ -44,6 +47,7 @@ def reserve_media(db: Session, user: User, body: MediaReserveIn) -> MediaAsset:
         )
     extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[body.content_type]
     media_id = new_id()
+    raw_upload_token = secrets.token_urlsafe(32)
     media = MediaAsset(
         id=media_id,
         user_id=user.id,
@@ -51,13 +55,14 @@ def reserve_media(db: Session, user: User, body: MediaReserveIn) -> MediaAsset:
         object_key="users/{}/cats/{}/media/{}.{}".format(user.id, body.cat_id, media_id, extension),
         content_type=body.content_type,
         byte_size=body.byte_size,
-        sha256=body.sha256.lower() if body.sha256 else None,
+        sha256=body.sha256.lower(),
+        upload_token_hash=hash_token(raw_upload_token),
         usage_scope=body.usage_scope,
     )
     db.add(media)
     db.commit()
     db.refresh(media)
-    return media
+    return media, raw_upload_token
 
 
 def create_analysis(
@@ -89,10 +94,18 @@ def create_analysis(
     )
     db.add(analysis)
     db.flush()
-    dispatch = provider.dispatch(analysis_id=analysis.id, object_key=media.object_key)
-    analysis.provider = dispatch.provider
-    analysis.provider_job_id = dispatch.provider_job_id
-    analysis.status = AnalysisStatus.processing if dispatch.accepted else AnalysisStatus.awaiting_provider
+    settings = get_settings()
+    if body.demo_scenario:
+        if settings.analysis_provider != "demo" or settings.environment != "development":
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="demo scenario is disabled")
+        analysis.provider = "contract-demo"
+        analysis.provider_job_id = "demo:{}".format(body.demo_scenario)
+        analysis.status = AnalysisStatus.queued
+    else:
+        dispatch = provider.dispatch(analysis_id=analysis.id, object_key=media.object_key)
+        analysis.provider = dispatch.provider
+        analysis.provider_job_id = dispatch.provider_job_id
+        analysis.status = AnalysisStatus.processing if dispatch.accepted else AnalysisStatus.awaiting_provider
     db.commit()
     return owned_analysis(db, user, analysis.id)
 
