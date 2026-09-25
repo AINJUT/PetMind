@@ -41,6 +41,15 @@ services:
     volumes:
       - ./minio-cors.xml:/config/cors.xml:ro
 
+  migrate:
+    build: ./backend
+    command: ["alembic", "-c", "/app/alembic.ini", "upgrade", "head"]
+    environment:
+      PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build: ./backend
     environment:
@@ -58,8 +67,8 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
 
@@ -75,8 +84,8 @@ services:
       PETMIND_S3_ACCESS_KEY: petmind-local
       PETMIND_S3_SECRET_KEY: petmind-local-secret
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     image: nginx:1.27-alpine

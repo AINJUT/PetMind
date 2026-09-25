@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from .ai import DemoAnalysisProvider
 from .config import get_settings
-from .database import Base, SessionLocal, engine
+from .database import SessionLocal
 from .models import Analysis, AnalysisStatus, utcnow
 from .schemas import ProviderResultIn
 from .services import apply_provider_result
@@ -86,7 +86,6 @@ def process_next_job() -> bool:
 def run_forever():
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
-    Base.metadata.create_all(bind=engine)
     while True:
         if not process_next_job():
             time.sleep(settings.worker_poll_seconds)
