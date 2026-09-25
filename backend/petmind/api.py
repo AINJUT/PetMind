@@ -6,16 +6,18 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from .ai import get_analysis_provider
 from .config import get_settings
+from .cleanup import enqueue_storage_deletions
 from .database import get_db
-from .models import Analysis, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, Session as AuthSession, UsageScope, User, UserKind, utcnow
-from .rate_limit import analysis_rate_limit, auth_rate_limit
+from .models import Analysis, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, Session as AuthSession, UsageScope, User, UserKind, WorkerHeartbeat, utcnow
+from .observability import dependency_status, metrics_text
+from .rate_limit import analysis_rate_limit, auth_rate_limit, provider_callback_rate_limit
 from .provider_auth import verify_provider_callback
 from .schemas import (
     AnalysisCreate,
@@ -110,13 +112,45 @@ def health():
     return {"status": "ok", "service": "petmind-api"}
 
 
+@router.get("/health/live")
+def live():
+    return {"status": "ok", "service": "petmind-api"}
+
+
+@router.get("/health/ready")
+def ready():
+    dependencies = dependency_status()
+    if any(value == "unavailable" for value in dependencies.values()):
+        raise HTTPException(status_code=503, detail={"status": "not_ready", "dependencies": dependencies})
+    return {"status": "ready", "dependencies": dependencies}
+
+
+@internal_router.get("/workers", dependencies=[Depends(verify_internal_token)])
+def worker_status(db: Session = Depends(get_db)):
+    return [{
+        "worker_id": item.worker_id,
+        "role": item.role,
+        "started_at": item.started_at,
+        "last_seen_at": item.last_seen_at,
+        "details": item.details,
+    } for item in db.scalars(select(WorkerHeartbeat).order_by(WorkerHeartbeat.role, WorkerHeartbeat.worker_id))]
+
+
+@internal_router.get("/metrics", response_class=PlainTextResponse, dependencies=[Depends(verify_internal_token)])
+def metrics():
+    return metrics_text()
+
+
 @router.get("/capabilities", response_model=CapabilityOut)
 def capabilities():
+    settings = get_settings()
     return {
         "api_version": "v1",
+        "environment": settings.environment,
+        "provider": "contract-demo" if settings.analysis_provider == "demo" else settings.provider_name,
         "face_analysis": {
             "status": "reserved",
-            "provider": "reserved",
+            "provider": "contract-demo" if settings.analysis_provider == "demo" else settings.provider_name,
             "contract": "provider-result-v1",
             "accepted_inputs": ["image/jpeg", "image/png", "image/webp"],
         },
@@ -244,6 +278,8 @@ def delete_account(
 ):
     if x_confirm_delete != "DELETE":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="X-Confirm-Delete: DELETE is required")
+    media_items = list(db.scalars(select(MediaAsset).where(MediaAsset.user_id == user.id)))
+    enqueue_storage_deletions(db, media_items)
     db.delete(user)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -281,6 +317,7 @@ def update_cat(cat_id: str, body: CatUpdate, db: Session = Depends(get_db), user
 @router.delete("/cats/{cat_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_cat(cat_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     cat = owned_cat(db, user, cat_id)
+    enqueue_storage_deletions(db, list(db.scalars(select(MediaAsset).where(MediaAsset.cat_id == cat.id))))
     db.delete(cat)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -359,7 +396,7 @@ def delete_media(media_id: str, db: Session = Depends(get_db), user: User = Depe
     linked = db.scalar(select(Analysis.id).where(Analysis.media_id == media.id).limit(1))
     if linked:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="delete the linked analysis before deleting its media")
-    get_storage().delete(media)
+    enqueue_storage_deletions(db, [media])
     media.status = MediaStatus.deleted
     media.deleted_at = utcnow()
     media.upload_token_hash = None
@@ -509,7 +546,6 @@ def get_provider_input(analysis_id: str, db: Session = Depends(get_db)):
             "content_type": media.content_type,
             "byte_size": media.byte_size,
             "sha256": media.sha256,
-            "object_key": media.object_key,
             "download": get_storage().download_descriptor(media),
         },
         result_contract=settings.provider_contract_version,
@@ -528,7 +564,11 @@ def download_local_media(media_id: str, expires: int, download_token: str, db: S
     return FileResponse(storage.path_for(media), media_type=media.content_type, filename=media.id)
 
 
-@internal_router.post("/analyses/{analysis_id}/result", response_model=AnalysisOut)
+@internal_router.post(
+    "/analyses/{analysis_id}/result",
+    response_model=AnalysisOut,
+    dependencies=[Depends(provider_callback_rate_limit)],
+)
 async def receive_provider_result(
     analysis_id: str,
     request: Request,

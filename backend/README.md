@@ -1,6 +1,6 @@
 # PetMind Backend
 
-后台实现邮箱账户、游客升级、令牌轮换、会话撤销、猫咪档案、媒体对象、持久化分析任务、首页汇总、历史趋势、反馈、训练授权、限流与删除流程。
+后台实现邮箱账户、游客升级、令牌轮换、会话撤销、猫咪档案、媒体对象、持久化分析任务、单次分析授权审计、首页汇总、历史趋势、反馈、Redis 限流与异步对象删除。
 
 ## 本地启动
 
@@ -8,6 +8,7 @@
     python3 -m venv .venv
     .venv/bin/pip install -r requirements.txt
     cp .env.example .env
+    .venv/bin/alembic -c alembic.ini upgrade head
     .venv/bin/uvicorn petmind.main:app --reload
 
 另开终端启动任务进程：
@@ -15,7 +16,11 @@
     cd backend
     .venv/bin/python -m petmind.worker
 
-默认使用 SQLite。API 文档为 http://127.0.0.1:8000/docs 。仓库根目录运行 docker compose up --build 可一次启动页面、API、任务进程、PostgreSQL 16 和 MinIO。
+再启动对象清理进程：
+
+    .venv/bin/python -m petmind.cleanup
+
+默认使用 SQLite。API 文档为 http://127.0.0.1:8000/docs 。仓库根目录运行 `docker compose up --build` 可启动页面、API、迁移、两个 Worker、PostgreSQL 16、Redis 7 和 MinIO。
 
 ## 业务流程
 
@@ -26,7 +31,7 @@
 5. 创建幂等分析任务，由持久化任务进程消费。
 6. 客户端轮询结果、写入反馈，并读取首页汇总、历史和趋势。
 
-除健康检查、能力声明和登录入口外，业务接口要求 Bearer 访问令牌。模型结果回调额外要求 X-Internal-Token。
+除健康检查、能力声明和登录入口外，业务接口要求 Bearer 访问令牌。Provider 回调要求 Provider ID、Key ID、时间戳、Delivery ID 和 HMAC-SHA256 签名。Provider 接收任务时必须将 `analysis_id` 作为幂等键；HTTP 适配器同时发送 `Idempotency-Key`。轮换密钥时在 `PETMIND_PROVIDER_CALLBACK_KEYS` 同时配置 current 与 previous，确认旧任务清空后再移除 previous。
 
 ## AI 接口边界
 
@@ -39,13 +44,22 @@
 - 资源按当前 user_id 查询，跨用户访问返回 404。
 - 刷新令牌每次使用都会轮换；退出和远程撤销会使会话失效。
 - 媒体上传令牌只能使用一次；对象上传后校验大小和哈希。
-- 训练授权与单次分析分离，默认关闭；撤回后既有媒体降级为 analysis_only。
-- 删除猫咪或账户会级联删除媒体、分析、反馈和会话。
-- 登录和分析入口有独立限流。
+- 每次媒体预约必须记录政策版本和授权来源；训练授权与单次分析授权相互独立。
+- 删除媒体、猫咪或账户时先持久化对象清理任务；存储故障会重试，不会遗失对象键。
+- 登录和分析入口使用 Redis 共享限流；Redis 故障时写入口返回 503。
+- `/api/v1/health/live` 检查进程，`/api/v1/health/ready` 检查数据库、Redis 和存储。`/internal/v1/workers` 与 `/internal/v1/metrics` 需要内部令牌。
+
+对象孤儿扫描只报告、不删除：
+
+    .venv/bin/python -m petmind.orphan_scan
 
 ## 测试
 
     cd backend
     .venv/bin/pytest -q
+    node --check ../app.js
+    node --check ../api-client.js
+    docker compose -f ../docker-compose.yml config -q
+    git diff --check
 
 测试覆盖账户注册登录、游客升级、令牌轮换、会话撤销、用户隔离、一次性上传令牌、任务处理、幂等任务、低质量拒识、无法判断、反馈、首页汇总、趋势和删除确认。

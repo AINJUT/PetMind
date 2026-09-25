@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .ai import AnalysisProvider
 from .config import get_settings
-from .models import Analysis, AnalysisStatus, Cat, Feedback, FGSResult, MediaAsset, MediaStatus, User, new_id, utcnow
+from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, Feedback, FGSResult, MediaAsset, MediaStatus, User, new_id, utcnow
 from .security import hash_token
 from .schemas import AnalysisCreate, FeedbackIn, MediaReserveIn, ProviderResultIn
 
@@ -60,6 +60,14 @@ def reserve_media(db: Session, user: User, body: MediaReserveIn):
         usage_scope=body.usage_scope,
     )
     db.add(media)
+    db.flush()
+    db.add(AnalysisConsent(
+        user_id=user.id,
+        cat_id=body.cat_id,
+        media_id=media.id,
+        policy_version=body.policy_version,
+        source=body.consent_source,
+    ))
     db.commit()
     db.refresh(media)
     return media, raw_upload_token
@@ -86,6 +94,15 @@ def create_analysis(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media belongs to another cat")
     if media.status != MediaStatus.uploaded:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media upload is not complete")
+    consent = db.scalar(select(AnalysisConsent).where(
+        AnalysisConsent.media_id == media.id,
+        AnalysisConsent.user_id == user.id,
+        AnalysisConsent.cat_id == body.cat_id,
+        AnalysisConsent.consumed_at.is_(None),
+        AnalysisConsent.revoked_at.is_(None),
+    ))
+    if not consent:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="active analysis consent is required")
     analysis = Analysis(
         user_id=user.id,
         cat_id=body.cat_id,
@@ -94,6 +111,8 @@ def create_analysis(
     )
     db.add(analysis)
     db.flush()
+    consent.analysis_id = analysis.id
+    consent.consumed_at = utcnow()
     settings = get_settings()
     if body.demo_scenario:
         if settings.analysis_provider != "demo" or settings.environment not in ("development", "test"):
@@ -102,10 +121,9 @@ def create_analysis(
         analysis.provider_job_id = "demo:{}".format(body.demo_scenario)
         analysis.status = AnalysisStatus.queued
     else:
-        dispatch = provider.dispatch(analysis_id=analysis.id, object_key=media.object_key)
-        analysis.provider = dispatch.provider
-        analysis.provider_job_id = dispatch.provider_job_id
-        analysis.status = AnalysisStatus.processing if dispatch.accepted else AnalysisStatus.awaiting_provider
+        analysis.provider = settings.provider_name
+        analysis.provider_job_id = None
+        analysis.status = AnalysisStatus.queued
     db.commit()
     return owned_analysis(db, user, analysis.id)
 

@@ -39,6 +39,15 @@ def test_failed_result_may_omit_quality_score():
     assert result.quality_score is None
 
 
+def test_provider_rejects_unstable_failure_code():
+    with pytest.raises(ValidationError):
+        ProviderResultIn.model_validate({
+            "contract_version": "provider-result-v1", "status": "failed",
+            "failure_code": "arbitrary_provider_message", "model_version": "m1",
+            "dataset_version": "d1", "provider_trace_id": "trace", "inference_ms": 10,
+        })
+
+
 def test_local_download_does_not_expose_internal_token():
     media = MediaAsset(id="media-1", user_id="u", cat_id="c", object_key="x.jpg",
                        content_type="image/jpeg", byte_size=1, sha256="a" * 64)

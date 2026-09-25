@@ -10,7 +10,10 @@ from petmind import models
 config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
-config.set_main_option("sqlalchemy.url", os.getenv("PETMIND_DATABASE_URL", config.get_main_option("sqlalchemy.url")))
+configured_url = config.get_main_option("sqlalchemy.url")
+environment_url = os.getenv("PETMIND_DATABASE_URL")
+if environment_url and configured_url == "sqlite:///petmind.db":
+    config.set_main_option("sqlalchemy.url", environment_url)
 target_metadata = Base.metadata
 
 def run_migrations_offline():

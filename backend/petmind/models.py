@@ -36,11 +36,13 @@ class UsageScope(str, enum.Enum):
 
 class AnalysisStatus(str, enum.Enum):
     queued = "queued"
+    dispatching = "dispatching"
     awaiting_provider = "awaiting_provider"
     processing = "processing"
     succeeded = "succeeded"
     unable = "unable"
     failed = "failed"
+    cancelled = "cancelled"
 
 
 class RiskLevel(str, enum.Enum):
@@ -128,6 +130,21 @@ class MediaAsset(Base):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
 
+class AnalysisConsent(Base):
+    __tablename__ = "analysis_consents"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cat_id: Mapped[str] = mapped_column(ForeignKey("cats.id", ondelete="CASCADE"), index=True)
+    media_id: Mapped[str] = mapped_column(ForeignKey("media_assets.id", ondelete="CASCADE"), unique=True, index=True)
+    analysis_id: Mapped[Optional[str]] = mapped_column(ForeignKey("analyses.id", ondelete="SET NULL"), unique=True)
+    purpose: Mapped[str] = mapped_column(String(40), default="analysis")
+    policy_version: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(40))
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    consumed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
 class Analysis(Base):
     __tablename__ = "analyses"
     __table_args__ = (
@@ -148,6 +165,8 @@ class Analysis(Base):
     attempt_count: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     processing_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    lease_owner: Mapped[Optional[str]] = mapped_column(String(80))
+    lease_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     simulated: Mapped[bool] = mapped_column(Boolean, default=False)
     quality_score: Mapped[Optional[int]] = mapped_column(Integer)
     pain_score: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 5))
@@ -204,3 +223,24 @@ class Feedback(Base):
     note: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class StorageDeletionJob(Base):
+    __tablename__ = "storage_deletion_jobs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    object_key: Mapped[str] = mapped_column(String(300), unique=True, index=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    status: Mapped[str] = mapped_column(String(30), default="pending", index=True)
+    last_error: Mapped[Optional[str]] = mapped_column(String(500))
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkerHeartbeat(Base):
+    __tablename__ = "worker_heartbeats"
+    worker_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    role: Mapped[str] = mapped_column(String(40), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    details: Mapped[Optional[dict]] = mapped_column(JSON)

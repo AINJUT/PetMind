@@ -56,7 +56,8 @@ def reserve_and_complete_media(client, headers, cat_id):
     response = client.post(
         "/api/v1/media/reservations",
         headers=headers,
-        json={"cat_id": cat_id, "content_type": "image/jpeg", "byte_size": len(content), "sha256": digest},
+        json={"cat_id": cat_id, "content_type": "image/jpeg", "byte_size": len(content), "sha256": digest,
+              "consent_granted": True, "policy_version": "P0-2026-09", "consent_source": "web"},
     )
     assert response.status_code == 201
     media = response.json()
@@ -99,7 +100,7 @@ def test_full_observation_flow_and_user_isolation():
         first = client.post("/api/v1/analyses", headers=headers, json=request)
         repeat = client.post("/api/v1/analyses", headers=headers, json=request)
         assert first.status_code == 202
-        assert first.json()["status"] == "awaiting_provider"
+        assert first.json()["status"] == "queued"
         assert repeat.json()["id"] == first.json()["id"]
 
         result = client.post(
@@ -227,6 +228,9 @@ def test_training_usage_requires_consent_and_revocation_downgrades_media():
             "byte_size": 2048,
             "sha256": "b" * 64,
             "usage_scope": "training_opt_in",
+            "consent_granted": True,
+            "policy_version": "P0-2026-09",
+            "consent_source": "web",
         }
         assert client.post("/api/v1/media/reservations", headers=headers, json=body).status_code == 409
         assert client.patch("/api/v1/me/consents", headers=headers, json={"training_consent": True}).status_code == 200
@@ -315,7 +319,8 @@ def test_media_upload_token_and_cross_user_permissions():
         media = client.post(
             "/api/v1/media/reservations",
             headers=owner,
-            json={"cat_id": cat["id"], "content_type": "image/jpeg", "byte_size": len(content), "sha256": digest},
+            json={"cat_id": cat["id"], "content_type": "image/jpeg", "byte_size": len(content), "sha256": digest,
+                  "consent_granted": True, "policy_version": "P0-2026-09", "consent_source": "web"},
         ).json()
         assert client.get("/api/v1/media/{}".format(media["id"]), headers=other).status_code == 404
         uploaded = client.put(media["upload"]["url"], headers={"Content-Type": "image/jpeg"}, content=content)
@@ -342,6 +347,7 @@ def test_provider_input_signed_callback_and_delivery_idempotency():
         assert provider_input.json()["contract_version"] == "provider-input-v1"
         assert provider_input.json()["media"]["sha256"]
         assert provider_input.json()["media"]["download"]["url"]
+        assert "object_key" not in provider_input.json()["media"]
 
         payload = {
             "contract_version": "provider-result-v1",

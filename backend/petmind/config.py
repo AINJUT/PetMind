@@ -33,9 +33,13 @@ class Settings(BaseSettings):
     provider_callback_max_age_seconds: int = Field(default=300, ge=30, le=3600)
     worker_poll_seconds: float = Field(default=1.0, ge=0.1, le=60)
     worker_max_attempts: int = Field(default=3, ge=1, le=10)
+    cleanup_max_attempts: int = Field(default=5, ge=1, le=20)
     processing_timeout_seconds: int = Field(default=120, ge=10, le=3600)
     auth_rate_limit_per_minute: int = Field(default=10, ge=1, le=1000)
     analysis_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
+    provider_callback_rate_limit_per_minute: int = Field(default=120, ge=1, le=10000)
+    redis_url: str = "redis://redis:6379/0"
+    rate_limit_backend: str = "redis"
 
     model_config = SettingsConfigDict(env_file=".env", env_prefix="PETMIND_", extra="ignore")
 
@@ -48,6 +52,10 @@ class Settings(BaseSettings):
                 raise ValueError("demo analysis provider is disabled outside development")
             if len(self.provider_callback_secret) < 32:
                 raise ValueError("PETMIND_PROVIDER_CALLBACK_SECRET must contain at least 32 characters")
+            if "development-provider-callback-secret" in self.provider_callback_keys:
+                raise ValueError("PETMIND_PROVIDER_CALLBACK_KEYS must not contain development secrets")
+            if self.storage_backend == "s3" and self.s3_secret_key == "petmind-local-secret":
+                raise ValueError("PETMIND_S3_SECRET_KEY must be changed in production")
             if self.analysis_provider == "http" and not self.provider_submit_url:
                 raise ValueError("PETMIND_PROVIDER_SUBMIT_URL is required for the http provider")
         return self

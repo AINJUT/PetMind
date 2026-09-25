@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
+from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -103,6 +104,9 @@ class MediaReserveIn(BaseModel):
     byte_size: int = Field(gt=0, le=8 * 1024 * 1024)
     sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     usage_scope: UsageScope = UsageScope.analysis_only
+    consent_granted: Literal[True]
+    policy_version: Literal["P0-2026-09"]
+    consent_source: Literal["web", "native", "api"]
 
 
 class MediaOut(ORMModel):
@@ -149,6 +153,26 @@ class QualityChecksOut(BaseModel):
     in_distribution: bool
 
 
+class FailureCode(str, Enum):
+    face_not_present = "face_not_present"
+    face_angle_invalid = "face_angle_invalid"
+    image_blurry = "image_blurry"
+    brightness_invalid = "brightness_invalid"
+    face_occluded = "face_occluded"
+    eyes_not_visible = "eyes_not_visible"
+    ears_not_visible = "ears_not_visible"
+    muzzle_not_visible = "muzzle_not_visible"
+    landmark_confidence_low = "landmark_confidence_low"
+    model_confidence_low = "model_confidence_low"
+    out_of_distribution = "out_of_distribution"
+    provider_timeout = "provider_timeout"
+    provider_auth_failed = "provider_auth_failed"
+    provider_contract_invalid = "provider_contract_invalid"
+    provider_unavailable = "provider_unavailable"
+    retry_exhausted = "retry_exhausted"
+    storage_unavailable = "storage_unavailable"
+
+
 class AnalysisOut(ORMModel):
     id: str
     cat_id: str
@@ -184,7 +208,7 @@ class ProviderResultIn(BaseModel):
     risk_level: Optional[RiskLevel] = None
     confidence: Optional[Decimal] = Field(default=None, ge=0, le=1)
     explanation: Optional[str] = Field(default=None, max_length=2000)
-    failure_code: Optional[str] = Field(default=None, max_length=80)
+    failure_code: Optional[FailureCode] = None
     model_version: str = Field(min_length=1, max_length=100)
     dataset_version: str = Field(min_length=1, max_length=100)
     quality_checks: Optional[QualityChecksOut] = None
@@ -251,6 +275,8 @@ class TrendOut(BaseModel):
 
 class CapabilityOut(BaseModel):
     api_version: str
+    environment: str
+    provider: str
     face_analysis: dict
     medical_boundary: str
 

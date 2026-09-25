@@ -1,4 +1,13 @@
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   db:
     image: postgres:16-alpine
     environment:
@@ -64,6 +73,7 @@ services:
       PETMIND_S3_ACCESS_KEY: petmind-local
       PETMIND_S3_SECRET_KEY: petmind-local-secret
       PETMIND_ANALYSIS_PROVIDER: demo
+      PETMIND_REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
     depends_on:
@@ -71,6 +81,8 @@ services:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   worker:
     build: ./backend
@@ -78,6 +90,20 @@ services:
     environment:
       PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
       PETMIND_ANALYSIS_PROVIDER: demo
+      PETMIND_STORAGE_BACKEND: s3
+      PETMIND_S3_ENDPOINT_URL: http://minio:9000
+      PETMIND_S3_BUCKET: petmind
+      PETMIND_S3_ACCESS_KEY: petmind-local
+      PETMIND_S3_SECRET_KEY: petmind-local-secret
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  cleanup-worker:
+    build: ./backend
+    command: ["python", "-m", "petmind.cleanup"]
+    environment:
+      PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
       PETMIND_STORAGE_BACKEND: s3
       PETMIND_S3_ENDPOINT_URL: http://minio:9000
       PETMIND_S3_BUCKET: petmind

@@ -1,0 +1,7 @@
+{
+  "name": "petmind-prototype",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/browser-flow.test.js"
+  }
+}

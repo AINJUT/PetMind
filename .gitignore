@@ -5,4 +5,5 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 *.db
-
+backend/data/
+backend/petmind-test-media/

@@ -18,6 +18,15 @@ class StorageProvider:
         raise NotImplementedError
 
     def delete(self, media: MediaAsset):
+        self.delete_key(media.object_key)
+
+    def delete_key(self, object_key: str):
+        raise NotImplementedError
+
+    def list_keys(self):
+        raise NotImplementedError
+
+    def health(self) -> bool:
         raise NotImplementedError
 
     def download_descriptor(self, media: MediaAsset) -> Dict:
@@ -53,9 +62,25 @@ class LocalStorageProvider(StorageProvider):
         return digest == media.sha256
 
     def delete(self, media: MediaAsset):
-        path = self.path_for(media)
+        self.delete_key(media.object_key)
+
+    def delete_key(self, object_key: str):
+        class ObjectRef:
+            pass
+        ref = ObjectRef()
+        ref.object_key = object_key
+        path = self.path_for(ref)
         if path.exists():
             path.unlink()
+
+    def list_keys(self):
+        if not self.root.exists():
+            return []
+        return [str(path.relative_to(self.root)) for path in self.root.rglob("*") if path.is_file() and not path.name.endswith(".upload")]
+
+    def health(self) -> bool:
+        self.root.mkdir(parents=True, exist_ok=True)
+        return self.root.is_dir()
 
     def download_descriptor(self, media: MediaAsset) -> Dict:
         expires = int(time.time()) + 300
@@ -123,7 +148,27 @@ class S3StorageProvider(StorageProvider):
         return item.get("ContentLength") == media.byte_size and item.get("Metadata", {}).get("sha256") == media.sha256
 
     def delete(self, media: MediaAsset):
-        self.client.delete_object(Bucket=self.bucket, Key=media.object_key)
+        self.delete_key(media.object_key)
+
+    def delete_key(self, object_key: str):
+        self.client.delete_object(Bucket=self.bucket, Key=object_key)
+
+    def list_keys(self):
+        keys = []
+        continuation = None
+        while True:
+            params = {"Bucket": self.bucket}
+            if continuation:
+                params["ContinuationToken"] = continuation
+            page = self.client.list_objects_v2(**params)
+            keys.extend(item["Key"] for item in page.get("Contents", []))
+            if not page.get("IsTruncated"):
+                return keys
+            continuation = page["NextContinuationToken"]
+
+    def health(self) -> bool:
+        self.client.head_bucket(Bucket=self.bucket)
+        return True
 
     def download_descriptor(self, media: MediaAsset) -> Dict:
         return {

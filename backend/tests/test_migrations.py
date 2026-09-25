@@ -20,7 +20,8 @@ def test_empty_database_upgrades_to_head(tmp_path):
     path = tmp_path / "empty.db"
     command.upgrade(alembic_config(path), "head")
     tables = set(inspect(create_engine("sqlite:///{}".format(path))).get_table_names())
-    assert {"users", "cats", "media_assets", "analyses", "provider_deliveries"} <= tables
+    assert {"users", "cats", "media_assets", "analyses", "provider_deliveries",
+            "analysis_consents", "storage_deletion_jobs", "worker_heartbeats"} <= tables
 
 
 def test_baseline_rows_survive_p0_upgrade(tmp_path):
@@ -46,4 +47,4 @@ def test_downgrade_and_reupgrade(tmp_path):
     command.upgrade(config, "head")
     engine = create_engine("sqlite:///{}".format(path))
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0004"

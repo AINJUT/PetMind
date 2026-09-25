@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api import internal_router, router
 from .config import get_settings
+from .observability import request_id_middleware
 
 
 @asynccontextmanager
@@ -26,5 +27,6 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Confirm-Delete", "X-Internal-Token"],
 )
+app.middleware("http")(request_id_middleware)
 app.include_router(router)
 app.include_router(internal_router)

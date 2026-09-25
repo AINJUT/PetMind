@@ -42,6 +42,7 @@
       return response.status === 204 ? null : response.json();
     }
     cats() { return this.request("/api/v1/cats"); }
+    capabilities() { return this.request("/api/v1/capabilities", {}, false); }
     normalizeCat(body) {
       const coat = String(body.coat || "").split("·").map(value => value.trim());
       return { ...body, coat_color: coat[0] || null, coat_length: null,
@@ -70,17 +71,19 @@
       const bytes = await file.arrayBuffer();
       const hash = await crypto.subtle.digest("SHA-256", bytes);
       const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-      const media = await this.request("/api/v1/media/reservations", { method: "POST", body: JSON.stringify({ cat_id: catId, content_type: file.type || "image/jpeg", byte_size: file.size, sha256, usage_scope: "analysis_only" }) });
+      const media = await this.request("/api/v1/media/reservations", { method: "POST", body: JSON.stringify({ cat_id: catId, content_type: file.type || "image/jpeg", byte_size: file.size, sha256, usage_scope: "analysis_only", consent_granted: true, policy_version: "P0-2026-09", consent_source: "web" }) });
       const upload = await fetch(media.upload.url, { method: media.upload.method, headers: new Headers(media.upload.headers || {}), body: file });
       if (!upload.ok) throw new APIError("照片上传失败", upload.status, await upload.text());
       await this.request(`/api/v1/media/${media.id}/complete`, { method: "POST" });
-      const analysis = await this.request("/api/v1/analyses", { method: "POST", body: JSON.stringify({ cat_id: catId, media_id: media.id, client_request_id: crypto.randomUUID(), demo_scenario: scenario }) });
+      const payload = { cat_id: catId, media_id: media.id, client_request_id: crypto.randomUUID() };
+      if (scenario) payload.demo_scenario = scenario;
+      const analysis = await this.request("/api/v1/analyses", { method: "POST", body: JSON.stringify(payload) });
       return this.pollAnalysis(analysis.id);
     }
     async pollAnalysis(id) {
       for (let index = 0; index < 30; index += 1) {
         const result = await this.analysis(id);
-        if (["succeeded", "unable", "failed"].includes(result.status)) return result;
+        if (["succeeded", "unable", "failed", "cancelled"].includes(result.status)) return result;
         await new Promise(resolve => setTimeout(resolve, 700));
       }
       throw new APIError("分析任务等待超时", 408, "analysis timeout");

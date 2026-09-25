@@ -7,3 +7,6 @@ psycopg[binary]==3.2.3
 boto3==1.35.90
 httpx==0.28.1
 pytest==8.3.4
+redis==5.2.1
+fakeredis==2.26.2
+prometheus-client==0.21.1
