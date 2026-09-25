@@ -369,6 +369,7 @@ def test_provider_input_signed_callback_and_delivery_idempotency():
         callback_headers = {
             "Content-Type": "application/json",
             "X-Provider-Id": "reserved",
+            "X-Provider-Key-Id": "current",
             "X-Provider-Timestamp": timestamp,
             "X-Provider-Delivery": delivery,
             "X-Provider-Signature": signature,
@@ -388,9 +389,14 @@ def test_provider_input_signed_callback_and_delivery_idempotency():
         assert first.json()["provider_trace_id"] == "provider-trace-1"
 
         tampered = raw.replace(b"35", b"36", 1)
+        tampered_signed = "{}.{}.".format(timestamp, delivery).encode() + tampered
+        tampered_headers = dict(callback_headers)
+        tampered_headers["X-Provider-Signature"] = "v1=" + hmac.new(
+            b"development-provider-callback-secret", tampered_signed, hashlib.sha256
+        ).hexdigest()
         reused = client.post(
             "/internal/v1/analyses/{}/result".format(analysis["id"]),
-            headers=callback_headers,
+            headers=tampered_headers,
             content=tampered,
         )
-        assert reused.status_code == 401
+        assert reused.status_code == 409

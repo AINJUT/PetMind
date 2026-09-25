@@ -2,7 +2,6 @@ import hmac
 import hashlib
 import base64
 import json
-import time
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -17,6 +16,7 @@ from .config import get_settings
 from .database import get_db
 from .models import Analysis, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, Session as AuthSession, UsageScope, User, UserKind, utcnow
 from .rate_limit import analysis_rate_limit, auth_rate_limit
+from .provider_auth import verify_provider_callback
 from .schemas import (
     AnalysisCreate,
     AnalysisOut,
@@ -103,20 +103,6 @@ def verify_internal_token(x_internal_token: Optional[str] = Header(default=None)
     expected = get_settings().internal_api_token
     if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid internal token")
-
-
-def verify_provider_signature(raw: bytes, timestamp: str, delivery_id: str, signature: str):
-    settings = get_settings()
-    try:
-        issued_at = int(timestamp)
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid provider timestamp")
-    if abs(int(time.time()) - issued_at) > settings.provider_callback_max_age_seconds:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="provider callback expired")
-    signed = "{}.{}.".format(timestamp, delivery_id).encode("utf-8") + raw
-    expected = "v1=" + hmac.new(settings.provider_callback_secret.encode("utf-8"), signed, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(signature or "", expected):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid provider signature")
 
 
 @router.get("/health")
@@ -547,6 +533,7 @@ async def receive_provider_result(
     analysis_id: str,
     request: Request,
     x_provider_id: Optional[str] = Header(default=None, alias="X-Provider-Id"),
+    x_provider_key_id: Optional[str] = Header(default=None, alias="X-Provider-Key-Id"),
     x_provider_timestamp: Optional[str] = Header(default=None, alias="X-Provider-Timestamp"),
     x_provider_delivery: Optional[str] = Header(default=None, alias="X-Provider-Delivery"),
     x_provider_signature: Optional[str] = Header(default=None, alias="X-Provider-Signature"),
@@ -556,14 +543,17 @@ async def receive_provider_result(
     raw = await request.body()
     settings = get_settings()
     legacy_development_callback = (
-        settings.environment == "development"
+        settings.environment == "test"
         and x_internal_token
         and hmac.compare_digest(x_internal_token, settings.internal_api_token)
     )
     if not legacy_development_callback:
-        if not all((x_provider_id, x_provider_timestamp, x_provider_delivery, x_provider_signature)):
+        if not all((x_provider_id, x_provider_key_id, x_provider_timestamp, x_provider_delivery, x_provider_signature)):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="signed provider headers are required")
-        verify_provider_signature(raw, x_provider_timestamp, x_provider_delivery, x_provider_signature)
+        verify_provider_callback(
+            x_provider_id, x_provider_key_id, x_provider_timestamp,
+            x_provider_delivery, raw, x_provider_signature
+        )
     try:
         body = ProviderResultIn.model_validate_json(raw)
     except ValidationError as exc:

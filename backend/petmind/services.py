@@ -96,7 +96,7 @@ def create_analysis(
     db.flush()
     settings = get_settings()
     if body.demo_scenario:
-        if settings.analysis_provider != "demo" or settings.environment != "development":
+        if settings.analysis_provider != "demo" or settings.environment not in ("development", "test"):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="demo scenario is disabled")
         analysis.provider = "contract-demo"
         analysis.provider_job_id = "demo:{}".format(body.demo_scenario)
