@@ -118,10 +118,14 @@ def apply_provider_result(db: Session, analysis: Analysis, body: ProviderResultI
     analysis.pain_score = body.pain_score
     analysis.risk_level = body.risk_level
     analysis.confidence = body.confidence
+    analysis.quality_checks = body.quality_checks.model_dump() if body.quality_checks else None
     analysis.explanation = body.explanation
     analysis.failure_code = body.failure_code
     analysis.model_version = body.model_version
     analysis.dataset_version = body.dataset_version
+    analysis.contract_version = body.contract_version
+    analysis.provider_trace_id = body.provider_trace_id
+    analysis.inference_ms = body.inference_ms
     analysis.completed_at = utcnow()
     if body.fgs:
         analysis.fgs = FGSResult(analysis_id=analysis.id, **body.fgs.model_dump())

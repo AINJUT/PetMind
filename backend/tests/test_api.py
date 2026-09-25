@@ -1,5 +1,8 @@
 import os
 import hashlib
+import hmac
+import json
+import time
 from pathlib import Path
 
 os.environ["PETMIND_DATABASE_URL"] = "sqlite:///./petmind-test.db"
@@ -13,6 +16,12 @@ from fastapi.testclient import TestClient
 from petmind.database import Base, engine
 from petmind.main import app
 from petmind.worker import process_next_job
+
+QUALITY_CHECKS = {
+    "face_present": True, "face_angle_ok": True, "blur_ok": True,
+    "brightness_ok": True, "occlusion_ok": True, "eyes_visible": True,
+    "ears_visible": True, "muzzle_visible": True, "in_distribution": True,
+}
 
 
 def auth(client):
@@ -97,6 +106,7 @@ def test_full_observation_flow_and_user_isolation():
             "/internal/v1/analyses/{}/result".format(first.json()["id"]),
             headers={"X-Internal-Token": "test-internal-token"},
             json={
+                "contract_version": "provider-result-v1",
                 "status": "succeeded",
                 "quality_score": 94,
                 "pain_score": "0.12",
@@ -105,6 +115,9 @@ def test_full_observation_flow_and_user_isolation():
                 "explanation": "观察到的五项面部状态整体变化较少。",
                 "model_version": "future-model-1",
                 "dataset_version": "future-data-1",
+                "provider_trace_id": "trace-0001",
+                "inference_ms": 125,
+                "quality_checks": QUALITY_CHECKS,
                 "fgs": {
                     "ear_score": 0,
                     "orbital_score": 0,
@@ -144,6 +157,7 @@ def test_quality_gate_rejects_pain_conclusion_below_60():
             "/internal/v1/analyses/{}/result".format(analysis["id"]),
             headers={"X-Internal-Token": "test-internal-token"},
             json={
+                "contract_version": "provider-result-v1",
                 "status": "succeeded",
                 "quality_score": 42,
                 "pain_score": "0.80",
@@ -151,6 +165,9 @@ def test_quality_gate_rejects_pain_conclusion_below_60():
                 "confidence": "0.90",
                 "model_version": "future-model-1",
                 "dataset_version": "future-data-1",
+                "provider_trace_id": "trace-0002",
+                "inference_ms": 125,
+                "quality_checks": QUALITY_CHECKS,
                 "fgs": {"ear_score": 2, "orbital_score": 2, "muzzle_score": 2, "whisker_score": 2, "head_score": 2},
             },
         )
@@ -171,12 +188,15 @@ def test_unable_result_has_no_fgs_or_pain_conclusion():
             "/internal/v1/analyses/{}/result".format(analysis["id"]),
             headers={"X-Internal-Token": "test-internal-token"},
             json={
+                "contract_version": "provider-result-v1",
                 "status": "unable",
                 "quality_score": 42,
                 "failure_code": "image_blurry",
                 "explanation": "当前照片不足以进行可靠分析。",
                 "model_version": "future-model-1",
                 "dataset_version": "future-data-1",
+                "provider_trace_id": "trace-0003",
+                "inference_ms": 125,
             },
         )
         assert response.status_code == 200
@@ -301,3 +321,76 @@ def test_media_upload_token_and_cross_user_permissions():
         uploaded = client.put(media["upload"]["url"], headers={"Content-Type": "image/jpeg"}, content=content)
         assert uploaded.status_code == 200
         assert client.put(media["upload"]["url"], headers={"Content-Type": "image/jpeg"}, content=content).status_code == 404
+
+
+def test_provider_input_signed_callback_and_delivery_idempotency():
+    with TestClient(app) as client:
+        headers = auth(client)
+        cat = create_cat(client, headers)
+        media = reserve_and_complete_media(client, headers, cat["id"])
+        analysis = client.post(
+            "/api/v1/analyses",
+            headers=headers,
+            json={"cat_id": cat["id"], "media_id": media["id"], "client_request_id": "signed-provider-request"},
+        ).json()
+
+        provider_input = client.get(
+            "/internal/v1/analyses/{}/input".format(analysis["id"]),
+            headers={"X-Internal-Token": "test-internal-token"},
+        )
+        assert provider_input.status_code == 200
+        assert provider_input.json()["contract_version"] == "provider-input-v1"
+        assert provider_input.json()["media"]["sha256"]
+        assert provider_input.json()["media"]["download"]["url"]
+
+        payload = {
+            "contract_version": "provider-result-v1",
+            "status": "unable",
+            "quality_score": 35,
+            "failure_code": "face_not_present",
+            "quality_checks": {
+                "face_present": False, "face_angle_ok": False, "blur_ok": True,
+                "brightness_ok": True, "occlusion_ok": True, "eyes_visible": False,
+                "ears_visible": False, "muzzle_visible": False, "in_distribution": True,
+            },
+            "explanation": "未检测到可用猫脸。",
+            "model_version": "future-model-2",
+            "dataset_version": "future-data-2",
+            "provider_trace_id": "provider-trace-1",
+            "inference_ms": 88,
+        }
+        raw = json.dumps(payload, separators=(",", ":")).encode()
+        timestamp = str(int(time.time()))
+        delivery = "delivery-0001"
+        signed = "{}.{}.".format(timestamp, delivery).encode() + raw
+        signature = "v1=" + hmac.new(
+            b"development-provider-callback-secret", signed, hashlib.sha256
+        ).hexdigest()
+        callback_headers = {
+            "Content-Type": "application/json",
+            "X-Provider-Id": "reserved",
+            "X-Provider-Timestamp": timestamp,
+            "X-Provider-Delivery": delivery,
+            "X-Provider-Signature": signature,
+        }
+        first = client.post(
+            "/internal/v1/analyses/{}/result".format(analysis["id"]),
+            headers=callback_headers,
+            content=raw,
+        )
+        repeat = client.post(
+            "/internal/v1/analyses/{}/result".format(analysis["id"]),
+            headers=callback_headers,
+            content=raw,
+        )
+        assert first.status_code == 200
+        assert repeat.status_code == 200
+        assert first.json()["provider_trace_id"] == "provider-trace-1"
+
+        tampered = raw.replace(b"35", b"36", 1)
+        reused = client.post(
+            "/internal/v1/analyses/{}/result".format(analysis["id"]),
+            headers=callback_headers,
+            content=tampered,
+        )
+        assert reused.status_code == 401

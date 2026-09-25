@@ -2,17 +2,20 @@ import hmac
 import hashlib
 import base64
 import json
+import time
 from datetime import datetime, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import FileResponse
+from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from .ai import ReservedAnalysisProvider
+from .ai import get_analysis_provider
 from .config import get_settings
 from .database import get_db
-from .models import Analysis, AnalysisStatus, Cat, MediaAsset, MediaStatus, Session as AuthSession, UsageScope, User, UserKind, utcnow
+from .models import Analysis, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, Session as AuthSession, UsageScope, User, UserKind, utcnow
 from .rate_limit import analysis_rate_limit, auth_rate_limit
 from .schemas import (
     AnalysisCreate,
@@ -32,6 +35,7 @@ from .schemas import (
     MediaOut,
     MediaReserveIn,
     ProviderResultIn,
+    ProviderInputOut,
     RefreshIn,
     RegisterIn,
     SessionOut,
@@ -62,12 +66,11 @@ from .services import (
     save_feedback,
     trend_query,
 )
-from .storage import LocalStorageProvider, get_storage
+from .storage import LocalStorageProvider, get_storage, verify_local_download_token
 
 
 router = APIRouter(prefix="/api/v1")
 internal_router = APIRouter(prefix="/internal/v1")
-provider = ReservedAnalysisProvider()
 
 
 def token_output(user, auth_session, access_token, refresh_token):
@@ -100,6 +103,20 @@ def verify_internal_token(x_internal_token: Optional[str] = Header(default=None)
     expected = get_settings().internal_api_token
     if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid internal token")
+
+
+def verify_provider_signature(raw: bytes, timestamp: str, delivery_id: str, signature: str):
+    settings = get_settings()
+    try:
+        issued_at = int(timestamp)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid provider timestamp")
+    if abs(int(time.time()) - issued_at) > settings.provider_callback_max_age_seconds:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="provider callback expired")
+    signed = "{}.{}.".format(timestamp, delivery_id).encode("utf-8") + raw
+    expected = "v1=" + hmac.new(settings.provider_callback_secret.encode("utf-8"), signed, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature or "", expected):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid provider signature")
 
 
 @router.get("/health")
@@ -371,7 +388,7 @@ def delete_media(media_id: str, db: Session = Depends(get_db), user: User = Depe
     dependencies=[Depends(analysis_rate_limit)],
 )
 def submit_analysis(body: AnalysisCreate, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    return create_analysis(db, user, body, provider)
+    return create_analysis(db, user, body, get_analysis_provider())
 
 
 @router.get("/analyses", response_model=AnalysisPage)
@@ -483,15 +500,100 @@ def get_home_summary(cat_id: str, db: Session = Depends(get_db), user: User = De
     )
 
 
-@internal_router.post(
-    "/analyses/{analysis_id}/result",
-    response_model=AnalysisOut,
+@internal_router.get(
+    "/analyses/{analysis_id}/input",
+    response_model=ProviderInputOut,
     dependencies=[Depends(verify_internal_token)],
 )
-def receive_provider_result(analysis_id: str, body: ProviderResultIn, db: Session = Depends(get_db)):
+def get_provider_input(analysis_id: str, db: Session = Depends(get_db)):
+    analysis = db.scalar(
+        select(Analysis).where(Analysis.id == analysis_id)
+    )
+    if not analysis:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="analysis not found")
+    media = db.get(MediaAsset, analysis.media_id)
+    if not media or media.status != MediaStatus.uploaded:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="analysis media is unavailable")
+    settings = get_settings()
+    return ProviderInputOut(
+        analysis_id=analysis.id,
+        provider=analysis.provider,
+        media={
+            "id": media.id,
+            "content_type": media.content_type,
+            "byte_size": media.byte_size,
+            "sha256": media.sha256,
+            "object_key": media.object_key,
+            "download": get_storage().download_descriptor(media),
+        },
+        result_contract=settings.provider_contract_version,
+        callback_url="{}/internal/v1/analyses/{}/result".format(settings.public_api_base_url.rstrip("/"), analysis.id),
+    )
+
+
+@internal_router.get("/media/{media_id}/content")
+def download_local_media(media_id: str, expires: int, download_token: str, db: Session = Depends(get_db)):
+    if not verify_local_download_token(media_id, expires, download_token):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid or expired download token")
+    media = db.get(MediaAsset, media_id)
+    storage = get_storage()
+    if not media or media.status != MediaStatus.uploaded or not isinstance(storage, LocalStorageProvider):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="media not found")
+    return FileResponse(storage.path_for(media), media_type=media.content_type, filename=media.id)
+
+
+@internal_router.post("/analyses/{analysis_id}/result", response_model=AnalysisOut)
+async def receive_provider_result(
+    analysis_id: str,
+    request: Request,
+    x_provider_id: Optional[str] = Header(default=None, alias="X-Provider-Id"),
+    x_provider_timestamp: Optional[str] = Header(default=None, alias="X-Provider-Timestamp"),
+    x_provider_delivery: Optional[str] = Header(default=None, alias="X-Provider-Delivery"),
+    x_provider_signature: Optional[str] = Header(default=None, alias="X-Provider-Signature"),
+    x_internal_token: Optional[str] = Header(default=None, alias="X-Internal-Token"),
+    db: Session = Depends(get_db),
+):
+    raw = await request.body()
+    settings = get_settings()
+    legacy_development_callback = (
+        settings.environment == "development"
+        and x_internal_token
+        and hmac.compare_digest(x_internal_token, settings.internal_api_token)
+    )
+    if not legacy_development_callback:
+        if not all((x_provider_id, x_provider_timestamp, x_provider_delivery, x_provider_signature)):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="signed provider headers are required")
+        verify_provider_signature(raw, x_provider_timestamp, x_provider_delivery, x_provider_signature)
+    try:
+        body = ProviderResultIn.model_validate_json(raw)
+    except ValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.errors(include_context=False))
     analysis = db.scalar(
         select(Analysis).options(selectinload(Analysis.fgs), selectinload(Analysis.feedback)).where(Analysis.id == analysis_id)
     )
     if not analysis:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="analysis not found")
+    if legacy_development_callback:
+        return apply_provider_result(db, analysis, body)
+    if analysis.provider != x_provider_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="provider does not own this analysis")
+    digest = hashlib.sha256(raw).hexdigest()
+    existing = db.scalar(
+        select(ProviderDelivery).where(
+            ProviderDelivery.provider == x_provider_id,
+            ProviderDelivery.delivery_id == x_provider_delivery,
+        )
+    )
+    if existing:
+        if existing.analysis_id != analysis.id or existing.payload_sha256 != digest:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="provider delivery id was reused")
+        return analysis
+    db.add(
+        ProviderDelivery(
+            analysis_id=analysis.id,
+            provider=x_provider_id,
+            delivery_id=x_provider_delivery,
+            payload_sha256=digest,
+        )
+    )
     return apply_provider_result(db, analysis, body)

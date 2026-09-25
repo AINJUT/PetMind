@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     s3_access_key: str = "petmind-local"
     s3_secret_key: str = "petmind-local-secret"
     analysis_provider: str = "demo"
+    provider_name: str = "reserved"
+    provider_submit_url: str = ""
+    provider_api_token: str = ""
+    provider_callback_secret: str = "development-provider-callback-secret"
+    provider_contract_version: str = "provider-result-v1"
+    provider_request_timeout_seconds: float = Field(default=5.0, ge=0.5, le=60)
+    provider_callback_max_age_seconds: int = Field(default=300, ge=30, le=3600)
     worker_poll_seconds: float = Field(default=1.0, ge=0.1, le=60)
     worker_max_attempts: int = Field(default=3, ge=1, le=10)
     processing_timeout_seconds: int = Field(default=120, ge=10, le=3600)
@@ -38,6 +45,10 @@ class Settings(BaseSettings):
                 raise ValueError("PETMIND_INTERNAL_API_TOKEN must be changed outside development")
             if self.analysis_provider == "demo":
                 raise ValueError("demo analysis provider is disabled outside development")
+            if len(self.provider_callback_secret) < 32:
+                raise ValueError("PETMIND_PROVIDER_CALLBACK_SECRET must contain at least 32 characters")
+            if self.analysis_provider == "http" and not self.provider_submit_url:
+                raise ValueError("PETMIND_PROVIDER_SUBMIT_URL is required for the http provider")
         return self
 
     @property

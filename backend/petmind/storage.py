@@ -1,4 +1,6 @@
 import hashlib
+import hmac
+import time
 from pathlib import Path
 from typing import Dict
 
@@ -16,6 +18,9 @@ class StorageProvider:
         raise NotImplementedError
 
     def delete(self, media: MediaAsset):
+        raise NotImplementedError
+
+    def download_descriptor(self, media: MediaAsset) -> Dict:
         raise NotImplementedError
 
 
@@ -51,6 +56,21 @@ class LocalStorageProvider(StorageProvider):
         path = self.path_for(media)
         if path.exists():
             path.unlink()
+
+    def download_descriptor(self, media: MediaAsset) -> Dict:
+        expires = int(time.time()) + 300
+        message = "{}.{}".format(media.id, expires).encode("utf-8")
+        token = hmac.new(
+            get_settings().provider_callback_secret.encode("utf-8"), message, hashlib.sha256
+        ).hexdigest()
+        return {
+            "method": "GET",
+            "url": "{}/internal/v1/media/{}/content?expires={}&download_token={}".format(
+                self.base_url, media.id, expires, token
+            ),
+            "headers": {},
+            "expires_in": 300,
+        }
 
 
 class S3StorageProvider(StorageProvider):
@@ -105,8 +125,28 @@ class S3StorageProvider(StorageProvider):
     def delete(self, media: MediaAsset):
         self.client.delete_object(Bucket=self.bucket, Key=media.object_key)
 
+    def download_descriptor(self, media: MediaAsset) -> Dict:
+        return {
+            "method": "GET",
+            "url": self.signing_client.generate_presigned_url(
+                "get_object", Params={"Bucket": self.bucket, "Key": media.object_key}, ExpiresIn=300
+            ),
+            "headers": {},
+            "expires_in": 300,
+        }
+
 
 def get_storage() -> StorageProvider:
     if get_settings().storage_backend == "s3":
         return S3StorageProvider()
     return LocalStorageProvider()
+
+
+def verify_local_download_token(media_id: str, expires: int, token: str) -> bool:
+    if expires < int(time.time()):
+        return False
+    message = "{}.{}".format(media_id, expires).encode("utf-8")
+    expected = hmac.new(
+        get_settings().provider_callback_secret.encode("utf-8"), message, hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(token, expected)

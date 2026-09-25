@@ -69,8 +69,10 @@ def process_next_job() -> bool:
             job.simulated = True
             apply_provider_result(db, job, ProviderResultIn.model_validate(payload))
         except Exception:
-            logger.exception("analysis job failed", extra={"analysis_id": job.id})
-            job = db.get(Analysis, job.id)
+            analysis_id = job.id
+            db.rollback()
+            logger.exception("analysis job failed", extra={"analysis_id": analysis_id})
+            job = db.get(Analysis, analysis_id)
             if job.attempt_count < settings.worker_max_attempts:
                 job.status = AnalysisStatus.queued
                 job.next_attempt_at = utcnow() + timedelta(seconds=2 ** job.attempt_count)

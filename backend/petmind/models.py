@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import List, Optional
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -153,14 +153,30 @@ class Analysis(Base):
     pain_score: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 5))
     risk_level: Mapped[Optional[RiskLevel]] = mapped_column(Enum(RiskLevel))
     confidence: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 5))
+    quality_checks: Mapped[Optional[dict]] = mapped_column(JSON)
     explanation: Mapped[Optional[str]] = mapped_column(Text)
     failure_code: Mapped[Optional[str]] = mapped_column(String(80))
     model_version: Mapped[Optional[str]] = mapped_column(String(100))
     dataset_version: Mapped[Optional[str]] = mapped_column(String(100))
+    contract_version: Mapped[Optional[str]] = mapped_column(String(40))
+    provider_trace_id: Mapped[Optional[str]] = mapped_column(String(120))
+    inference_ms: Mapped[Optional[int]] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     fgs: Mapped[Optional["FGSResult"]] = relationship(cascade="all, delete-orphan", uselist=False)
     feedback: Mapped[Optional["Feedback"]] = relationship(cascade="all, delete-orphan", uselist=False)
+    deliveries: Mapped[List["ProviderDelivery"]] = relationship(cascade="all, delete-orphan")
+
+
+class ProviderDelivery(Base):
+    __tablename__ = "provider_deliveries"
+    __table_args__ = (UniqueConstraint("provider", "delivery_id", name="uq_provider_delivery"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(80))
+    delivery_id: Mapped[str] = mapped_column(String(120))
+    payload_sha256: Mapped[str] = mapped_column(String(64))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class FGSResult(Base):

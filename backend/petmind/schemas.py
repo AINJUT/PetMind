@@ -137,6 +137,18 @@ class FGSOut(ORMModel):
     head_score: int = Field(ge=0, le=2)
 
 
+class QualityChecksOut(BaseModel):
+    face_present: bool
+    face_angle_ok: bool
+    blur_ok: bool
+    brightness_ok: bool
+    occlusion_ok: bool
+    eyes_visible: bool
+    ears_visible: bool
+    muzzle_visible: bool
+    in_distribution: bool
+
+
 class AnalysisOut(ORMModel):
     id: str
     cat_id: str
@@ -151,18 +163,23 @@ class AnalysisOut(ORMModel):
     pain_score: Optional[Decimal]
     risk_level: Optional[RiskLevel]
     confidence: Optional[Decimal]
+    quality_checks: Optional[dict]
     explanation: Optional[str]
     failure_code: Optional[str]
     model_version: Optional[str]
     dataset_version: Optional[str]
+    contract_version: Optional[str]
+    provider_trace_id: Optional[str]
+    inference_ms: Optional[int]
     fgs: Optional[FGSOut]
     created_at: datetime
     completed_at: Optional[datetime]
 
 
 class ProviderResultIn(BaseModel):
+    contract_version: Literal["provider-result-v1"]
     status: Literal["succeeded", "unable", "failed"]
-    quality_score: int = Field(ge=0, le=100)
+    quality_score: Optional[int] = Field(default=None, ge=0, le=100)
     pain_score: Optional[Decimal] = Field(default=None, ge=0, le=1)
     risk_level: Optional[RiskLevel] = None
     confidence: Optional[Decimal] = Field(default=None, ge=0, le=1)
@@ -170,23 +187,39 @@ class ProviderResultIn(BaseModel):
     failure_code: Optional[str] = Field(default=None, max_length=80)
     model_version: str = Field(min_length=1, max_length=100)
     dataset_version: str = Field(min_length=1, max_length=100)
+    quality_checks: Optional[QualityChecksOut] = None
+    provider_trace_id: str = Field(min_length=1, max_length=120)
+    inference_ms: int = Field(ge=0, le=600000)
     fgs: Optional[FGSOut] = None
 
     @model_validator(mode="after")
     def enforce_result_shape(self):
         if self.status == "succeeded":
-            if self.quality_score < 60:
+            if self.quality_score is None or self.quality_score < 60:
                 raise ValueError("quality_score below 60 must produce unable, not succeeded")
             if None in (self.pain_score, self.risk_level, self.confidence, self.fgs):
                 raise ValueError("succeeded result requires pain_score, risk_level, confidence and fgs")
             if self.failure_code:
                 raise ValueError("succeeded result cannot include failure_code")
+            if self.quality_checks is None:
+                raise ValueError("succeeded result requires quality_checks")
         else:
             if any(value is not None for value in (self.pain_score, self.risk_level, self.fgs)):
                 raise ValueError("unable/failed result cannot include pain conclusion or FGS scores")
             if not self.failure_code:
                 raise ValueError("unable/failed result requires failure_code")
+            if self.status == "unable" and self.quality_score is None:
+                raise ValueError("unable result requires quality_score")
         return self
+
+
+class ProviderInputOut(BaseModel):
+    contract_version: Literal["provider-input-v1"] = "provider-input-v1"
+    analysis_id: str
+    provider: str
+    media: dict
+    result_contract: str = "provider-result-v1"
+    callback_url: str
 
 
 class FeedbackIn(BaseModel):
