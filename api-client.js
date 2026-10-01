@@ -81,12 +81,13 @@
       return this.pollAnalysis(analysis.id);
     }
     async pollAnalysis(id) {
+      let latest;
       for (let index = 0; index < 30; index += 1) {
-        const result = await this.analysis(id);
-        if (["succeeded", "unable", "failed", "cancelled"].includes(result.status)) return result;
+        latest = await this.analysis(id);
+        if (["succeeded", "unable", "failed", "cancelled"].includes(latest.status)) return latest;
         await new Promise(resolve => setTimeout(resolve, 700));
       }
-      throw new APIError("分析任务等待超时", 408, "analysis timeout");
+      return latest;
     }
     register(email, password) { return this.auth("/api/v1/auth/register", email, password); }
     login(email, password) { return this.auth("/api/v1/auth/login", email, password); }
