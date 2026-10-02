@@ -35,7 +35,7 @@
 
 ## AI 接口边界
 
-当前不包含猫脸检测、Landmark、FGS 或疼痛模型。默认预留 Provider 不运行识别算法。开发环境的合约模拟 Provider 只返回固定测试数据，不读取图片，并写入 simulated=true。生产环境禁止启用模拟 Provider。
+当前主流程尚未接入真实猫脸、Landmark、FGS 或疼痛模型。已新增论文启发的视频猫脸/48 点关键点处理组件及质量门控，使用方法与尚未满足的模型条件见 [视频关键点开发说明](docs/video-landmarks.md)。默认预留 Provider 不运行识别算法。开发环境的合约模拟 Provider 只返回固定测试数据，不读取图片，并写入 simulated=true。生产环境禁止启用模拟 Provider。
 
 成功结果必须包含照片质量、五项 FGS、pain_score、风险、可信度、模型版本和数据集版本。低质量结果必须返回 unable，且不允许包含 FGS 或疼痛结论。
 
