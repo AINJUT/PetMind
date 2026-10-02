@@ -15,4 +15,23 @@ sequence = analyze_video("/secure/input/cat.mp4", face_detector, landmark_detect
 # sequence.status 仅为 landmarks_ready 或 unable；不包含疼痛分数。
 ```
 
-当前仓库没有论文训练权重、关键点验证网络权重、疼痛分类器或可授权的训练数据，因此尚不能声称复现论文的端到端模型。原有网页仍使用单张照片合同与模拟 Provider；本模块尚未接入其上传/任务 API。后续需要先取得模型及许可，再补充真实视频媒体处理、独立猫级验证、跨数据集测试与低质量拒识验收，最后才考虑将分类结果接入健康观察流程。
+## CatFLW 本地训练
+
+用户提供的 CatFLW 图片和标注可训练一个**已知猫脸框内的 48 点回归器**。`petmind.ai.catflw_training` 对同一文件名家族分组，再固定划分训练、验证和测试集；用验证集选择最佳轮次，只在最后评估一次测试集。该分组只是文件名近似分组，**尚未验证不同组是否属于同一只猫**。输出的平均归一化点误差以猫脸框宽、高分别归一化，不能直接当作论文中的 NME 或疼痛识别准确率。
+
+数据集原始图片、标签和训练权重保留在本地，不提交到仓库。CatFLW 官方许可是 [CC BY-NC 4.0](https://github.com/martvelge/CatFLW)；训练权重的使用和分发也应按该数据集许可核对。用独立视觉环境安装 `requirements-vision.txt` 后运行：
+
+```bash
+python -m petmind.ai.catflw_training --dataset /path/to/CatFLW --output data/catflw-v1
+```
+
+输出为 `catflw_landmarks.pt` 和 `training_report.json`。本地推理可加载权重，再传入 PIL 图片及已知猫脸框：
+
+```python
+from petmind.ai.catflw_inference import CatFLWLandmarks
+
+model = CatFLWLandmarks("data/catflw-v1/catflw_landmarks.pt")
+points = model.predict_points(image, (x1, y1, x2, y2))
+```
+
+该模型**不会寻找猫脸，也不返回独立的关键点质量置信度**，因此目前不能直接作为 `analyze_video` 的 `LandmarkDetector`，更不能输出 FGS 或疼痛分数。原有网页仍使用单张照片合同与模拟 Provider；视频模块尚未接入其上传/任务 API。后续仍需有授权的猫脸检测模型、独立质量验证、带疼痛标签的视频及独立猫级验证，才能继续完成论文式端到端流程。
