@@ -17,7 +17,7 @@ sequence = analyze_video("/secure/input/cat.mp4", face_detector, landmark_detect
 
 ## CatFLW 本地训练
 
-用户提供的 CatFLW 图片和标注可训练一个**已知猫脸框内的 48 点回归器**。`petmind.ai.catflw_training` 对同一文件名家族分组，再固定划分训练、验证和测试集；用验证集选择最佳轮次，只在最后评估一次测试集。该分组只是文件名近似分组，**尚未验证不同组是否属于同一只猫**。输出的平均归一化点误差以猫脸框宽、高分别归一化，不能直接当作论文中的 NME 或疼痛识别准确率。
+用户提供的 CatFLW 图片和标注可训练一个**已知猫脸框内的 48 点回归器**。`petmind.ai.catflw_training` 对同一文件名家族分组，再固定划分训练、验证和测试集；用验证集选择最佳轮次，只在每次训练最后评估一次测试集，并与训练集平均脸型基线比较。该分组只是文件名近似分组，**尚未验证不同组是否属于同一只猫**。开发中已用同一留出集比较过多版结构，所以它只能作为内部基准，仍需新增完全独立的数据评估。输出的平均归一化点误差以猫脸框宽、高分别归一化，不能直接当作论文中的 NME 或疼痛识别准确率。
 
 数据集原始图片、标签和训练权重保留在本地，不提交到仓库。CatFLW 官方许可是 [CC BY-NC 4.0](https://github.com/martvelge/CatFLW)；训练权重的使用和分发也应按该数据集许可核对。用独立视觉环境安装 `requirements-vision.txt` 后运行：
 
@@ -26,6 +26,8 @@ python -m petmind.ai.catflw_training --dataset /path/to/CatFLW --output data/cat
 ```
 
 输出为 `catflw_landmarks.pt` 和 `training_report.json`。本地推理可加载权重，再传入 PIL 图片及已知猫脸框：
+
+本地 8 轮空间特征模型的内部基准：最佳第 7 轮；343 张测试图片的平均归一化点误差为 0.0442，训练集平均脸型基线为 0.0930。这不是独立猫级、外部数据或疼痛能力验证，权重不随仓库分发。
 
 ```python
 from petmind.ai.catflw_inference import CatFLWLandmarks

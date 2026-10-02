@@ -86,7 +86,8 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
     from torch import nn
     from torch.utils.data import DataLoader, Dataset
     from torchvision import transforms
-    from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
+    from torchvision.models import MobileNet_V3_Small_Weights
+    from petmind.ai.catflw_model import ARCHITECTURE, make_model
 
     if epochs < 1 or batch_size < 1 or image_size < 64:
         raise ValueError("invalid training settings")
@@ -128,14 +129,18 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
         name: DataLoader(FaceCrops(items, name == "train"), batch_size=batch_size, shuffle=name == "train", num_workers=0)
         for name, items in partitions.items()
     }
-    model = mobilenet_v3_small(weights=weights)
+    model = make_model(pretrained=True)
     for parameter in model.features.parameters():
         parameter.requires_grad = False
-    input_features = model.classifier[-1].in_features
-    model.classifier[-1] = nn.Linear(input_features, 96)
+    for block in list(model.features.children())[-3:]:
+        for parameter in block.parameters():
+            parameter.requires_grad = True
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     model.to(device)
-    optimizer = torch.optim.AdamW(model.classifier.parameters(), lr=0.0005, weight_decay=0.01)
+    optimizer = torch.optim.AdamW([
+        {"params": [parameter for parameter in model.features.parameters() if parameter.requires_grad], "lr": 0.0001},
+        {"params": model.head.parameters(), "lr": 0.0005},
+    ], weight_decay=0.01)
     loss_fn = nn.SmoothL1Loss(beta=0.02)
 
     def evaluate(loader):
@@ -171,13 +176,19 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
             best = validation["mean_normalized_point_error"]
             torch.save({
                 "state_dict": model.state_dict(), "image_size": image_size,
-                "architecture": "mobilenet_v3_small_48_point_head", "epoch": epoch,
+                "architecture": ARCHITECTURE, "epoch": epoch,
                 "validation_error": best, "training_dataset": "CatFLW CC BY-NC 4.0",
             }, checkpoint)
 
     best_state = torch.load(checkpoint, map_location=device, weights_only=True)
     model.load_state_dict(best_state["state_dict"])
     test_metrics = evaluate(loaders["test"])
+    import numpy as np
+    average_face = np.mean([record.points for record in partitions["train"]], axis=0)
+    baseline_error = float(np.mean([
+        np.linalg.norm(np.asarray(record.points) - average_face, axis=1).mean()
+        for record in partitions["test"]
+    ]))
     report = {
         "dataset": "CatFLW", "dataset_license": "CC BY-NC 4.0",
         "total_samples": len(records),
@@ -188,7 +199,10 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
         "epochs_requested": epochs, "best_epoch": best_state["epoch"],
         "device": str(device), "validation": history[best_state["epoch"] - 1]["validation"],
         "holdout_test": test_metrics, "history": history,
+        "mean_face_baseline_test_error": baseline_error,
+        "beats_mean_face_baseline": test_metrics["mean_normalized_point_error"] < baseline_error,
         "metric_note": "Mean Euclidean error in face-box-normalized coordinates; not the paper's NME or pain accuracy.",
+        "evaluation_note": "This repository used the same holdout for iterative model development; treat it as an internal benchmark, not an untouched external test.",
         "capability_note": "Known-face-crop 48-point regression only; no face absence, multi-cat, quality confidence, FGS or pain model.",
     }
     (output_dir / "training_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -12,18 +12,23 @@ class CatFLWLandmarks:
         import torch
         from torch import nn
         from torchvision.models import mobilenet_v3_small
+        from petmind.ai.catflw_model import ARCHITECTURE, make_model
 
         checkpoint_path = Path(checkpoint_path)
         if not checkpoint_path.is_file():
             raise FileNotFoundError(checkpoint_path)
         state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
-        if state.get("architecture") != "mobilenet_v3_small_48_point_head":
+        architecture = state.get("architecture")
+        if architecture not in ("mobilenet_v3_small_48_point_head", ARCHITECTURE):
             raise ValueError("unsupported CatFLW checkpoint architecture")
         image_size = state.get("image_size")
         if not isinstance(image_size, int) or image_size < 64:
             raise ValueError("invalid CatFLW checkpoint image size")
-        model = mobilenet_v3_small(weights=None)
-        model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, 96)
+        if architecture == ARCHITECTURE:
+            model = make_model(pretrained=False)
+        else:
+            model = mobilenet_v3_small(weights=None)
+            model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, 96)
         model.load_state_dict(state["state_dict"])
         self.model = model.eval()
         self.image_size = image_size
