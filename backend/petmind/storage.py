@@ -145,7 +145,24 @@ class S3StorageProvider(StorageProvider):
             item = self.client.head_object(Bucket=self.bucket, Key=media.object_key)
         except Exception:
             return False
-        return item.get("ContentLength") == media.byte_size and item.get("Metadata", {}).get("sha256") == media.sha256
+        if item.get("ContentLength") != media.byte_size or item.get("Metadata", {}).get("sha256") != media.sha256:
+            return False
+        body = None
+        try:
+            body = self.client.get_object(Bucket=self.bucket, Key=media.object_key)["Body"]
+            digest = hashlib.sha256()
+            received = 0
+            for chunk in body.iter_chunks(chunk_size=64 * 1024):
+                received += len(chunk)
+                if received > media.byte_size:
+                    return False
+                digest.update(chunk)
+            return received == media.byte_size and hmac.compare_digest(digest.hexdigest(), media.sha256)
+        except Exception:
+            return False
+        finally:
+            if body is not None:
+                body.close()
 
     def delete(self, media: MediaAsset):
         self.delete_key(media.object_key)

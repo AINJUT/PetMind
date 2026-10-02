@@ -27,7 +27,7 @@ test("pending and failed analyses are not presented as unable results", () => {
     scrollTo() {}, setTimeout() {},
   };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { recordFrom, table, resultPage, setRecords: value => state.records = value, setResult: value => result = value };", context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { recordFrom, table, trend, resultPage, setRecords: value => state.records = value, setResult: value => result = value };", context);
   const pending = context.probe.recordFrom({ id: "job-1", created_at: "2026-09-26T10:00:00Z", status: "awaiting_provider" });
   context.probe.setRecords([pending]);
   assert.match(context.probe.table(), /等待模型服务/);
@@ -39,4 +39,30 @@ test("pending and failed analyses are not presented as unable results", () => {
   context.probe.setResult(failed);
   assert.match(context.probe.resultPage(), /处理失败/);
   assert.doesNotMatch(context.probe.resultPage(), /保存反馈/);
+});
+
+test("simulated provider results never appear as health conclusions or trend points", () => {
+  const app = { innerHTML: "" };
+  const toast = { textContent: "", classList: { add() {}, remove() {} } };
+  const context = {
+    document: { querySelector(selector) { return selector === "#app" ? app : toast; }, querySelectorAll() { return []; } },
+    PetMindAPI: class { ensureSession() { return new Promise(() => {}); } },
+    scrollTo() {}, setTimeout() {},
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { recordFrom, table, trend, home, resultPage, setRecords: value => state.records = value, setResult: value => result = value, setCapabilities: value => state.capabilities = value };", context);
+  const demo = context.probe.recordFrom({
+    id: "demo-1", created_at: "2026-09-26T10:00:00Z", status: "succeeded",
+    risk_level: "high", simulated: true,
+    fgs: { ear_score: 2, orbital_score: 2, muzzle_score: 2, whisker_score: 2, head_score: 2 },
+  });
+  context.probe.setRecords([demo]);
+  context.probe.setResult(demo);
+  context.probe.setCapabilities({ provider: "contract-demo" });
+  assert.match(context.probe.home(), /不会根据照片生成健康结论/);
+  assert.match(context.probe.table(), /演示记录/);
+  assert.doesNotMatch(context.probe.table(), /高风险/);
+  assert.match(context.probe.trend(), /暂无可绘制记录/);
+  assert.match(context.probe.resultPage(), /不读取照片/);
+  assert.doesNotMatch(context.probe.resultPage(), /疼痛相关表现|高风险|保存反馈/);
 });

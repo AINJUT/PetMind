@@ -44,10 +44,10 @@
     cats() { return this.request("/api/v1/cats"); }
     capabilities() { return this.request("/api/v1/capabilities", {}, false); }
     normalizeCat(body) {
-      const coat = String(body.coat || "").split("·").map(value => value.trim());
-      return { ...body, coat_color: coat[0] || null, coat_length: null,
-        neutered: body.neutered === "yes" ? true : body.neutered === "no" ? false : null,
-        coat: undefined };
+      return { ...body,
+        coat_color: body.coat_color || null,
+        coat_length: body.coat_length || null,
+        neutered: body.neutered === "yes" ? true : body.neutered === "no" ? false : null };
     }
     createCat(body) { return this.request("/api/v1/cats", { method: "POST", body: JSON.stringify(this.normalizeCat(body)) }); }
     updateCat(id, body) { return this.request(`/api/v1/cats/${id}`, { method: "PATCH", body: JSON.stringify(this.normalizeCat(body)) }); }

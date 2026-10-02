@@ -44,3 +44,16 @@ test("browser API flow sends audited consent and reaches a terminal result", asy
   assert.equal(body.policy_version, "P0-2026-09");
   assert.equal(body.consent_source, "web");
 });
+
+test("editing a cat profile preserves coat color and coat length", () => {
+  const context = {
+    window: {}, location: { protocol: "http:", hostname: "localhost" },
+    localStorage: { getItem() { return null; } }, Headers, Blob,
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync("api-client.js", "utf8"), context);
+  const api = new context.window.PetMindAPI("http://api");
+  const payload = api.normalizeCat({ name: "豆包", coat_color: "橘色", coat_length: "short" });
+  assert.equal(payload.coat_color, "橘色");
+  assert.equal(payload.coat_length, "short");
+});

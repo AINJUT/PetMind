@@ -188,6 +188,7 @@ def trend_query(user: User, cat_id: str, days: int):
             Analysis.user_id == user.id,
             Analysis.cat_id == cat_id,
             Analysis.status == AnalysisStatus.succeeded,
+            Analysis.simulated.is_(False),
             Analysis.created_at >= utcnow() - timedelta(days=days),
         )
         .order_by(Analysis.created_at.asc())

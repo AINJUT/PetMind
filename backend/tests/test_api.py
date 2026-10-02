@@ -299,6 +299,9 @@ def test_demo_worker_completes_queue_and_home_history_close_the_loop():
         assert completed.json()["status"] == "succeeded"
         assert completed.json()["simulated"] is True
         assert completed.json()["risk_level"] == "medium"
+        trend = client.get("/api/v1/cats/{}/trend?days=30".format(cat["id"]), headers=headers)
+        assert trend.status_code == 200
+        assert trend.json()["points"] == []
 
         history = client.get("/api/v1/analyses?cat_id={}&limit=1".format(cat["id"]), headers=headers)
         assert history.status_code == 200
