@@ -66,3 +66,31 @@ test("simulated provider results never appear as health conclusions or trend poi
   assert.match(context.probe.resultPage(), /不读取照片/);
   assert.doesNotMatch(context.probe.resultPage(), /疼痛相关表现|高风险|保存反馈/);
 });
+
+test("history loads later pages without dropping or duplicating records", async () => {
+  const app = { innerHTML: "" };
+  const toast = { textContent: "", classList: { add() {}, remove() {} } };
+  const context = {
+    document: { querySelector(selector) { return selector === "#app" ? app : toast; }, querySelectorAll() { return []; } },
+    PetMindAPI: class {
+      ensureSession() { return new Promise(() => {}); }
+      analyses(catId, cursor) {
+        assert.equal(catId, "cat-1");
+        assert.equal(cursor, "next-page");
+        return Promise.resolve({ items: [
+          { id: "first", created_at: "2026-09-26T10:00:00Z", status: "queued" },
+          { id: "second", created_at: "2026-09-25T10:00:00Z", status: "queued" },
+        ], next_cursor: null });
+      }
+    },
+    scrollTo() {}, setTimeout() {},
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { table, loadMore, getState: () => state, setPage: (cat,records,cursor) => { state.cat=cat; state.records=records; state.nextCursor=cursor; } };", context);
+  context.probe.setPage({ id: "cat-1", name: "豆包" }, [{ id: "first", status: "queued", date: "2026-09-26T10:00:00Z" }], "next-page");
+  assert.match(context.probe.table(true), /加载更多/);
+  await context.probe.loadMore();
+  assert.deepEqual(Array.from(context.probe.getState().records, row => row.id), ["first", "second"]);
+  assert.equal(context.probe.getState().nextCursor, null);
+  assert.doesNotMatch(context.probe.table(true), /加载更多/);
+});

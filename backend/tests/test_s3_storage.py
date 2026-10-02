@@ -1,5 +1,6 @@
 import hashlib
 
+from image_data import TEST_JPEG
 from petmind.storage import S3StorageProvider
 
 
@@ -22,7 +23,7 @@ class Client:
         self.declared_hash = declared_hash
 
     def head_object(self, **kwargs):
-        return {"ContentLength": 4, "Metadata": {"sha256": self.declared_hash}}
+        return {"ContentLength": len(self.body.content), "Metadata": {"sha256": self.declared_hash}}
 
     def get_object(self, **kwargs):
         return {"Body": self.body}
@@ -31,8 +32,9 @@ class Client:
 def media(content):
     return type("Media", (), {
         "object_key": "users/u/cats/c/media/m.jpg",
-        "byte_size": 4,
+        "byte_size": len(content),
         "sha256": hashlib.sha256(content).hexdigest(),
+        "content_type": "image/jpeg",
     })()
 
 
@@ -44,14 +46,14 @@ def storage(client):
 
 
 def test_s3_verification_checks_actual_object_bytes():
-    expected = media(b"good")
-    client = Client(b"bad!", expected.sha256)
+    expected = media(TEST_JPEG)
+    client = Client(TEST_JPEG[:-1] + b"X", expected.sha256)
     assert storage(client).verify_uploaded(expected) is False
     assert client.body.closed is True
 
 
 def test_s3_verification_accepts_matching_bytes():
-    expected = media(b"good")
-    client = Client(b"good", expected.sha256)
+    expected = media(TEST_JPEG)
+    client = Client(TEST_JPEG, expected.sha256)
     assert storage(client).verify_uploaded(expected) is True
     assert client.body.closed is True

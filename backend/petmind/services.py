@@ -172,7 +172,7 @@ def list_analyses_query(user: User, cat_id: Optional[str] = None, status_value: 
         select(Analysis)
         .options(selectinload(Analysis.fgs), selectinload(Analysis.feedback))
         .where(Analysis.user_id == user.id)
-        .order_by(Analysis.created_at.desc())
+        .order_by(Analysis.created_at.desc(), Analysis.id.desc())
     )
     if cat_id:
         query = query.where(Analysis.cat_id == cat_id)

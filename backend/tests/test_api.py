@@ -4,6 +4,7 @@ import hmac
 import json
 import time
 from pathlib import Path
+from image_data import TEST_JPEG
 
 os.environ["PETMIND_DATABASE_URL"] = "sqlite:///./petmind-test.db"
 os.environ["PETMIND_INTERNAL_API_TOKEN"] = "test-internal-token"
@@ -51,7 +52,7 @@ def create_cat(client, headers, name="豆包"):
 
 
 def reserve_and_complete_media(client, headers, cat_id):
-    content = b"petmind-test-image"
+    content = TEST_JPEG
     digest = hashlib.sha256(content).hexdigest()
     response = client.post(
         "/api/v1/media/reservations",
@@ -142,6 +143,37 @@ def test_full_observation_flow_and_user_isolation():
         assert trend.status_code == 200
         assert len(trend.json()["points"]) == 1
         assert trend.json()["baseline"]["status"] == "not_enabled"
+
+
+def test_analysis_cursor_paginates_same_timestamp_without_skipping():
+    from petmind.database import SessionLocal
+    from petmind.models import Analysis, utcnow
+
+    with TestClient(app) as client:
+        headers = auth(client)
+        cat = create_cat(client, headers)
+        created = []
+        for index in range(3):
+            media = reserve_and_complete_media(client, headers, cat["id"])
+            response = client.post("/api/v1/analyses", headers=headers, json={
+                "cat_id": cat["id"], "media_id": media["id"],
+                "client_request_id": "cursor-{}".format(index),
+            })
+            assert response.status_code == 202
+            created.append(response.json()["id"])
+        with SessionLocal() as db:
+            timestamp = utcnow()
+            for analysis_id in created:
+                db.get(Analysis, analysis_id).created_at = timestamp
+            db.commit()
+        first = client.get("/api/v1/analyses?cat_id={}&limit=2".format(cat["id"]), headers=headers).json()
+        assert first["next_cursor"]
+        second = client.get("/api/v1/analyses", headers=headers, params={
+            "cat_id": cat["id"], "limit": 2, "cursor": first["next_cursor"],
+        }).json()
+        found = [item["id"] for item in first["items"] + second["items"]]
+        assert found == sorted(created, reverse=True)
+        assert second["next_cursor"] is None
 
 
 def test_quality_gate_rejects_pain_conclusion_below_60():
@@ -317,7 +349,7 @@ def test_media_upload_token_and_cross_user_permissions():
         owner = auth(client)
         other = auth(client)
         cat = create_cat(client, owner)
-        content = b"one-time-upload"
+        content = TEST_JPEG
         digest = hashlib.sha256(content).hexdigest()
         media = client.post(
             "/api/v1/media/reservations",

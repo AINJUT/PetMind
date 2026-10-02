@@ -1,13 +1,40 @@
 import hashlib
 import hmac
 import time
+import warnings
+from io import BytesIO
 from pathlib import Path
 from typing import Dict
 
 from fastapi import HTTPException, status
+from PIL import Image
 
 from .config import get_settings
 from .models import MediaAsset
+
+
+IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+MAX_IMAGE_PIXELS = 16_000_000
+
+
+def valid_image_bytes(data: bytes, content_type: str) -> bool:
+    expected_format = IMAGE_FORMATS.get(content_type)
+    if not expected_format:
+        return False
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(data), formats=[expected_format]) as image:
+                if image.format != expected_format or image.width * image.height > MAX_IMAGE_PIXELS:
+                    return False
+                if image.width < 1 or image.height < 1 or getattr(image, "n_frames", 1) != 1:
+                    return False
+                image.verify()
+            with Image.open(BytesIO(data), formats=[expected_format]) as image:
+                image.load()
+        return True
+    except Exception:
+        return False
 
 
 class StorageProvider:
@@ -58,8 +85,9 @@ class LocalStorageProvider(StorageProvider):
         path = self.path_for(media)
         if not path.exists() or path.stat().st_size != media.byte_size:
             return False
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        return digest == media.sha256
+        content = path.read_bytes()
+        digest = hashlib.sha256(content).hexdigest()
+        return hmac.compare_digest(digest, media.sha256) and valid_image_bytes(content, media.content_type)
 
     def delete(self, media: MediaAsset):
         self.delete_key(media.object_key)
@@ -151,13 +179,17 @@ class S3StorageProvider(StorageProvider):
         try:
             body = self.client.get_object(Bucket=self.bucket, Key=media.object_key)["Body"]
             digest = hashlib.sha256()
+            content = bytearray()
             received = 0
             for chunk in body.iter_chunks(chunk_size=64 * 1024):
                 received += len(chunk)
                 if received > media.byte_size:
                     return False
                 digest.update(chunk)
-            return received == media.byte_size and hmac.compare_digest(digest.hexdigest(), media.sha256)
+                content.extend(chunk)
+            return (received == media.byte_size
+                    and hmac.compare_digest(digest.hexdigest(), media.sha256)
+                    and valid_image_bytes(content, media.content_type))
         except Exception:
             return False
         finally:

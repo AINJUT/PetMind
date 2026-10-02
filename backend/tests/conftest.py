@@ -1,6 +1,7 @@
 import os
 
 import pytest
+from image_data import TEST_JPEG
 
 os.environ.setdefault("PETMIND_DATABASE_URL", "sqlite:///./petmind-test.db")
 os.environ.setdefault("PETMIND_INTERNAL_API_TOKEN", "test-internal-token")
@@ -35,7 +36,7 @@ def client_with_uploaded_media():
         cat = client.post("/api/v1/cats", headers=headers, json={
             "name": "队列猫", "sex": "unknown", "birth_date": "2024-01-01",
         }).json()
-        raw = b"worker-image"
+        raw = TEST_JPEG
         media = client.post("/api/v1/media/reservations", headers=headers, json={
             "cat_id": cat["id"], "content_type": "image/jpeg", "byte_size": len(raw),
             "sha256": hashlib.sha256(raw).hexdigest(),

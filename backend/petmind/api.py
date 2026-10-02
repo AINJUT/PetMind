@@ -68,7 +68,7 @@ from .services import (
     save_feedback,
     trend_query,
 )
-from .storage import LocalStorageProvider, get_storage, verify_local_download_token
+from .storage import LocalStorageProvider, get_storage, valid_image_bytes, verify_local_download_token
 
 
 router = APIRouter(prefix="/api/v1")
@@ -363,6 +363,8 @@ async def upload_local_media(media_id: str, upload_token: str, request: Request,
                 output.write(chunk)
         if written != media.byte_size or digest.hexdigest() != media.sha256:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="uploaded content size or sha256 does not match reservation")
+        if not valid_image_bytes(temporary.read_bytes(), media.content_type):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="uploaded content is not a supported image")
         temporary.replace(target)
     finally:
         if temporary.exists():
