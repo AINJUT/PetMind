@@ -80,14 +80,21 @@ def split_records(records: Sequence[CatFLWRecord]) -> Dict[str, List[CatFLWRecor
     return partitions
 
 
-def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: int = 32, image_size: int = 160) -> dict:
+def crop_target(record):
+    """Share the actual integer crop frame across training and baseline metrics."""
+    box = (math.floor(record.box[0]), math.floor(record.box[1]),
+           math.ceil(record.box[2]), math.ceil(record.box[3]))
+    return box, normalize_points(record.pixel_points, box)
+
+
+def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: int = 32, image_size: int = 160, initial_checkpoint: Path = None) -> dict:
     import torch
     from PIL import Image
     from torch import nn
     from torch.utils.data import DataLoader, Dataset
     from torchvision import transforms
     from torchvision.models import MobileNet_V3_Small_Weights
-    from petmind.ai.catflw_model import ARCHITECTURE, make_model
+    from petmind.ai.catflw_model import ARCHITECTURE, make_model, set_finetuning_mode
 
     if epochs < 1 or batch_size < 1 or image_size < 64:
         raise ValueError("invalid training settings")
@@ -117,24 +124,25 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
             record = self.items[index]
             with Image.open(record.image_path) as source:
                 image = source.convert("RGB")
-                crop_box = (
-                    math.floor(record.box[0]), math.floor(record.box[1]),
-                    math.ceil(record.box[2]), math.ceil(record.box[3]),
-                )
+                crop_box, target = crop_target(record)
                 crop = image.crop(crop_box)
-            target = normalize_points(record.pixel_points, crop_box)
             return self.transform(crop), torch.tensor(target, dtype=torch.float32).flatten()
 
     loaders = {
         name: DataLoader(FaceCrops(items, name == "train"), batch_size=batch_size, shuffle=name == "train", num_workers=0)
         for name, items in partitions.items()
     }
-    model = make_model(pretrained=True)
-    for parameter in model.features.parameters():
-        parameter.requires_grad = False
-    for block in list(model.features.children())[-3:]:
-        for parameter in block.parameters():
-            parameter.requires_grad = True
+    initial_state = None
+    if initial_checkpoint is not None:
+        initial_state = torch.load(initial_checkpoint, map_location="cpu", weights_only=True)
+        if initial_state.get("architecture") != ARCHITECTURE or initial_state.get("image_size") != image_size:
+            raise ValueError("initial checkpoint architecture or image size does not match training")
+        if Path(initial_checkpoint).resolve() == (output_dir / "catflw_landmarks.pt").resolve():
+            raise ValueError("use a new output directory to preserve the initial checkpoint")
+    model = make_model(pretrained=initial_state is None)
+    if initial_state is not None:
+        model.load_state_dict(initial_state["state_dict"])
+    set_finetuning_mode(model)
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     model.to(device)
     optimizer = torch.optim.AdamW([
@@ -159,8 +167,14 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
     best = float("inf")
     history = []
     checkpoint = output_dir / "catflw_landmarks.pt"
+    initial_validation = None
+    if initial_state is not None:
+        initial_validation = evaluate(loaders["val"])
+        best = initial_validation["mean_normalized_point_error"]
+        history.append({"epoch": 0, "validation": initial_validation})
+        torch.save({**initial_state, "epoch": 0, "validation_error": best}, checkpoint)
     for epoch in range(1, epochs + 1):
-        model.train()
+        set_finetuning_mode(model)
         for images, targets in loaders["train"]:
             images, targets = images.to(device), targets.to(device)
             optimizer.zero_grad(set_to_none=True)
@@ -184,9 +198,9 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
     model.load_state_dict(best_state["state_dict"])
     test_metrics = evaluate(loaders["test"])
     import numpy as np
-    average_face = np.mean([record.points for record in partitions["train"]], axis=0)
+    average_face = np.mean([crop_target(record)[1] for record in partitions["train"]], axis=0)
     baseline_error = float(np.mean([
-        np.linalg.norm(np.asarray(record.points) - average_face, axis=1).mean()
+        np.linalg.norm(np.asarray(crop_target(record)[1]) - average_face, axis=1).mean()
         for record in partitions["test"]
     ]))
     report = {
@@ -197,11 +211,17 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
         "split_method": "SHA256 filename family, seed PetMind-CatFLW-v1; not verified cat identity",
         "architecture": best_state["architecture"], "pretrained_backbone": str(weights),
         "epochs_requested": epochs, "best_epoch": best_state["epoch"],
-        "device": str(device), "validation": history[best_state["epoch"] - 1]["validation"],
+        "device": str(device), "validation": next(item["validation"] for item in history if item["epoch"] == best_state["epoch"]),
+        "initial_checkpoint_sha256": hashlib.sha256(Path(initial_checkpoint).read_bytes()).hexdigest() if initial_checkpoint else None,
+        "initial_validation": initial_validation,
+        "frozen_backbone_batchnorm": True,
+        "seed": 42,
+        "image_size": image_size,
+        "batch_size": batch_size,
         "holdout_test": test_metrics, "history": history,
         "mean_face_baseline_test_error": baseline_error,
         "beats_mean_face_baseline": test_metrics["mean_normalized_point_error"] < baseline_error,
-        "metric_note": "Mean Euclidean error in face-box-normalized coordinates; not the paper's NME or pain accuracy.",
+        "metric_note": "Mean Euclidean error in integer-crop-normalized coordinates, shared with baseline; not the paper's NME or pain accuracy.",
         "evaluation_note": "This repository used the same holdout for iterative model development; treat it as an internal benchmark, not an untouched external test.",
         "capability_note": "Known-face-crop 48-point regression only; no face absence, multi-cat, quality confidence, FGS or pain model.",
     }
@@ -216,8 +236,9 @@ def main():
     parser.add_argument("--epochs", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--image-size", type=int, default=160)
+    parser.add_argument("--initial-checkpoint", type=Path, help="Fine-tune existing spatial weights; use a new output directory")
     args = parser.parse_args()
-    report = train(args.dataset, args.output, epochs=args.epochs, batch_size=args.batch_size, image_size=args.image_size)
+    report = train(args.dataset, args.output, epochs=args.epochs, batch_size=args.batch_size, image_size=args.image_size, initial_checkpoint=args.initial_checkpoint)
     print("test_error={:.5f}".format(report["holdout_test"]["mean_normalized_point_error"]))
 
 

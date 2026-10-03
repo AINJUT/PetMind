@@ -27,3 +27,15 @@ def make_model(*, pretrained=False):
             return self.head(self.features(image))
 
     return SpatialLandmarks()
+
+
+def set_finetuning_mode(model):
+    """Train the head and last three blocks without drifting frozen BatchNorm stats."""
+    model.train()
+    model.features.eval()
+    for parameter in model.features.parameters():
+        parameter.requires_grad = False
+    for block in list(model.features.children())[-3:]:
+        block.train()
+        for parameter in block.parameters():
+            parameter.requires_grad = True

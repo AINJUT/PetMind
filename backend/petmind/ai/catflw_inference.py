@@ -54,12 +54,18 @@ class CatFLWLandmarks:
             transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
         ])
         with torch.no_grad():
-            coordinates = torch.sigmoid(self.model(transform(crop).unsqueeze(0))).reshape(48, 2).tolist()
+            logits = self.model(transform(crop).unsqueeze(0))
+            if not torch.isfinite(logits).all():
+                raise ValueError("non-finite landmark model output")
+            coordinates = torch.sigmoid(logits).reshape(48, 2).tolist()
         # Training targets use the integer crop boundary; convert back to the caller's box.
         crop_width = crop_box[2] - crop_box[0]
         crop_height = crop_box[3] - crop_box[1]
-        return tuple(
+        points = tuple(
             ((crop_box[0] + x * crop_width - x1) / (x2 - x1),
              (crop_box[1] + y * crop_height - y1) / (y2 - y1))
             for x, y in coordinates
         )
+        if not all(0 <= value <= 1 for point in points for value in point):
+            raise ValueError("predicted landmark outside supplied face box")
+        return points

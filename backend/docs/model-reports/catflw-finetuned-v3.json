@@ -1,0 +1,84 @@
+{
+  "dataset": "CatFLW",
+  "dataset_license": "CC BY-NC 4.0",
+  "total_samples": 2079,
+  "split_samples": {
+    "train": 1476,
+    "val": 260,
+    "test": 343
+  },
+  "split_groups": {
+    "train": 240,
+    "val": 44,
+    "test": 55
+  },
+  "split_method": "SHA256 filename family, seed PetMind-CatFLW-v1; not verified cat identity",
+  "architecture": "mobilenet_v3_small_spatial_48_point_head_v2",
+  "pretrained_backbone": "MobileNet_V3_Small_Weights.IMAGENET1K_V1",
+  "epochs_requested": 4,
+  "best_epoch": 4,
+  "device": "cpu",
+  "validation": {
+    "loss": 0.018353205346144163,
+    "mean_normalized_point_error": 0.041952039702580525
+  },
+  "initial_checkpoint_sha256": "99d4fdf1e654436c088607ee44639adfe8f7c8b5d94ca91af1e191aec1bb2ac5",
+  "initial_validation": {
+    "loss": 0.019726325370944462,
+    "mean_normalized_point_error": 0.04427408925615824
+  },
+  "frozen_backbone_batchnorm": true,
+  "seed": 42,
+  "image_size": 160,
+  "batch_size": 32,
+  "holdout_test": {
+    "loss": 0.019104830301624694,
+    "mean_normalized_point_error": 0.04318112534614763
+  },
+  "history": [
+    {
+      "epoch": 0,
+      "validation": {
+        "loss": 0.019726325370944462,
+        "mean_normalized_point_error": 0.04427408925615824
+      }
+    },
+    {
+      "epoch": 1,
+      "validation": {
+        "loss": 0.018774653741946586,
+        "mean_normalized_point_error": 0.04259205987820258
+      }
+    },
+    {
+      "epoch": 2,
+      "validation": {
+        "loss": 0.01841036410858998,
+        "mean_normalized_point_error": 0.04207417535094114
+      }
+    },
+    {
+      "epoch": 3,
+      "validation": {
+        "loss": 0.01843710392713547,
+        "mean_normalized_point_error": 0.0420471938756796
+      }
+    },
+    {
+      "epoch": 4,
+      "validation": {
+        "loss": 0.018353205346144163,
+        "mean_normalized_point_error": 0.041952039702580525
+      }
+    }
+  ],
+  "mean_face_baseline_test_error": 0.09304258494135821,
+  "beats_mean_face_baseline": true,
+  "metric_note": "Mean Euclidean error in integer-crop-normalized coordinates, shared with baseline; not the paper's NME or pain accuracy.",
+  "evaluation_note": "This repository used the same holdout for iterative model development; treat it as an internal benchmark, not an untouched external test.",
+  "capability_note": "Known-face-crop 48-point regression only; no face absence, multi-cat, quality confidence, FGS or pain model.",
+  "checkpoint_sha256": "9827b807315d6bd3b0602d1fe201cc4eecf68b7cea86492d4e8b5879830c3619",
+  "previous_internal_test_error": 0.04424333641897485,
+  "validation_relative_improvement": 0.05244714442668599,
+  "internal_test_relative_improvement": 0.02400838541579024
+}
