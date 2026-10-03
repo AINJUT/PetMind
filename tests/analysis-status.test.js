@@ -112,3 +112,27 @@ test("dispatching and provider timeouts explain the task state without health co
   assert.match(html, /未产生健康观察结论/);
   assert.doesNotMatch(html, /保存反馈|可信度|低风险|高风险/);
 });
+
+test("FGS summary displays contact guidance separately from provider risk and hides demo scores", () => {
+  const app = { innerHTML: "" };
+  const context = {
+    document: { querySelector: () => app, querySelectorAll: () => [] },
+    PetMindAPI: class { ensureSession() { return new Promise(() => {}); } },
+    scrollTo() {}, setTimeout() {},
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = {recordFrom, resultPage, setResult: value => result = value};", context);
+  const analysis = {
+    id: "real", status: "succeeded", risk_level: "low", created_at: "2026-10-03T00:00:00Z",
+    fgs: {ear_score: 1, orbital_score: 1, muzzle_score: 1, whisker_score: 1, head_score: 0},
+    fgs_summary: {total: 4, max_score: 10, action: "contact_vet", interpretation: "请咨询兽医；不是整体健康评分。"},
+  };
+  context.probe.setResult(context.probe.recordFrom(analysis));
+  assert.match(context.probe.resultPage(), /4 \/ 10/);
+  assert.match(context.probe.resultPage(), /建议联系兽医/);
+  assert.doesNotMatch(context.probe.resultPage(), /未发现明显疼痛/);
+  context.probe.setResult(context.probe.recordFrom({...analysis, simulated: true}));
+  assert.doesNotMatch(context.probe.resultPage(), /4 \/ 10|建议联系兽医/);
+  context.probe.setResult(context.probe.recordFrom({...analysis, fgs_summary: null}));
+  assert.doesNotMatch(context.probe.resultPage(), /4 \/ 10/);
+});

@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import List, Literal, Optional, Tuple
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from .models import AnalysisStatus, FeedbackAgreement, MediaStatus, RiskLevel, UsageScope, UserKind, VetVisit
 
@@ -134,11 +134,37 @@ class AnalysisCreate(BaseModel):
 
 
 class FGSOut(ORMModel):
-    ear_score: int = Field(ge=0, le=2)
-    orbital_score: int = Field(ge=0, le=2)
-    muzzle_score: int = Field(ge=0, le=2)
-    whisker_score: int = Field(ge=0, le=2)
-    head_score: int = Field(ge=0, le=2)
+    ear_score: int = Field(ge=0, le=2, strict=True)
+    orbital_score: int = Field(ge=0, le=2, strict=True)
+    muzzle_score: int = Field(ge=0, le=2, strict=True)
+    whisker_score: int = Field(ge=0, le=2, strict=True)
+    head_score: int = Field(ge=0, le=2, strict=True)
+
+
+class FGSSummary(BaseModel):
+    total: int
+    max_score: Literal[10] = 10
+    normalized_score: Decimal
+    action: Literal["monitor", "contact_vet"]
+    interpretation: str
+    source: Literal["provider_fgs"] = "provider_fgs"
+    rule_version: Literal["fgs-five-units-v1"] = "fgs-five-units-v1"
+
+
+def summarize_fgs(fgs: FGSOut) -> FGSSummary:
+    """Arithmetic over supplied observations, not a landmark-to-pain model.
+
+    All five units are required. The inclusive 4/10 contact-vet threshold
+    follows https://www.felinegrimacescale.com/practice-your-skills .
+    """
+    total = sum(fgs.model_dump().values())
+    return FGSSummary(
+        total=total, normalized_score=Decimal(total) / 10,
+        action="contact_vet" if total >= 4 else "monitor",
+        interpretation=("面部疼痛观察评分达到联系兽医的参考阈值，请咨询兽医；不是整体健康评分。"
+                        if total >= 4 else
+                        "面部疼痛观察评分未达到参考阈值，不能证明健康或排除疼痛；持续异常时请咨询兽医。"),
+    )
 
 
 class QualityChecksOut(BaseModel):
@@ -199,6 +225,19 @@ class AnalysisOut(ORMModel):
     created_at: datetime
     completed_at: Optional[datetime]
 
+    @computed_field
+    @property
+    def fgs_summary(self) -> Optional[FGSSummary]:
+        if self.status != AnalysisStatus.succeeded or self.simulated or self.fgs is None:
+            return None
+        # Old records may predate the quality gate. Do not produce new summaries for them.
+        checks = tuple(QualityChecksOut.model_fields)
+        if (self.quality_score is None or self.quality_score < 60 or
+                not self.quality_checks or
+                not all(self.quality_checks.get(key) is True for key in checks)):
+            return None
+        return summarize_fgs(self.fgs)
+
 
 class ProviderResultIn(BaseModel):
     contract_version: Literal["provider-result-v1"]
@@ -227,6 +266,8 @@ class ProviderResultIn(BaseModel):
                 raise ValueError("succeeded result cannot include failure_code")
             if self.quality_checks is None:
                 raise ValueError("succeeded result requires quality_checks")
+            if not all(self.quality_checks.model_dump().values()):
+                raise ValueError("failed quality checks must produce unable, not succeeded")
         else:
             if any(value is not None for value in (self.pain_score, self.risk_level, self.fgs)):
                 raise ValueError("unable/failed result cannot include pain conclusion or FGS scores")

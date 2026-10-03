@@ -96,3 +96,59 @@ def test_finetuning_keeps_a_loadable_checkpoint_no_worse_than_initial_validation
     points = model.predict_points(Image.new("RGB", (120, 230)), (10, 20, 110, 220))
     assert len(points) == 48
     assert all(0 <= value <= 1 for point in points for value in point)
+
+
+
+def test_jittered_crop_keeps_labels_and_image_bounds_and_remaps_targets():
+    import random
+    from pathlib import Path
+    from petmind.ai.catflw_training import CatFLWRecord, jitter_crop_target
+    record = CatFLWRecord(Path("unused.png"), "one", (10, 20, 90, 100),
+                         ((11, 22), (88, 99)) * 24, ())
+    rng = random.Random(42)
+    boxes = set()
+    for _ in range(30):
+        box, points = jitter_crop_target(record, (120, 120), rng, 0.15)
+        boxes.add(box)
+        assert 0 <= box[0] <= 11 and 0 <= box[1] <= 22
+        assert 88 <= box[2] <= 120 and 99 <= box[3] <= 120
+        for source, point in zip(record.pixel_points, points):
+            assert box[0] + point[0] * (box[2] - box[0]) == pytest.approx(source[0])
+            assert box[1] + point[1] * (box[3] - box[1]) == pytest.approx(source[1])
+    assert len(boxes) > 10
+
+
+def test_zero_jitter_preserves_integer_training_crop():
+    import random
+    from pathlib import Path
+    from petmind.ai.catflw_training import CatFLWRecord, jitter_crop_target, crop_target
+    record = CatFLWRecord(Path("unused.png"), "one", (0.5, 1.5, 10.5, 11.5),
+                         ((3, 4),) * 48, ())
+    assert jitter_crop_target(record, (20, 20), random.Random(42), 0) == crop_target(record)
+
+
+def test_crop_benchmark_uses_original_denominator_for_jitter(tmp_path, monkeypatch):
+    torch = pytest.importorskip('torch')
+    from PIL import Image
+    from petmind.ai import catflw_evaluation, catflw_inference
+    from petmind.ai.catflw_training import CatFLWRecord
+
+    class Fixed(torch.nn.Module):
+        def forward(self, batch):
+            return torch.zeros((len(batch), 96))
+    class Predictor:
+        image_size = 64
+        model = Fixed()
+    monkeypatch.setattr(catflw_inference, 'CatFLWLandmarks', lambda _: Predictor())
+    def crops(record, image_size, rng, fraction):
+        return ((0, 0, 120, 120) if fraction else (0, 0, 100, 100)), ()
+    monkeypatch.setattr(catflw_evaluation, 'jitter_crop_target', crops)
+    image = tmp_path / 'cat.png'
+    Image.new('RGB', (120, 120)).save(image)
+    checkpoint = tmp_path / 'weights.pt'
+    checkpoint.write_bytes(b'fixture')
+    record = CatFLWRecord(image, 'family', (0, 0, 100, 100), ((50, 50),) * 48, ())
+    report = catflw_evaluation.evaluate_checkpoint(checkpoint, [record])
+    assert report['original']['mean_normalized_point_error'] == 0
+    assert report['jittered']['mean_normalized_point_error'] == pytest.approx(2**0.5 * 0.1)
+    assert report['jittered']['mean_filename_family_error'] == pytest.approx(2**0.5 * 0.1)

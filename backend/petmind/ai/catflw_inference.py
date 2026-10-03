@@ -55,6 +55,8 @@ class CatFLWLandmarks:
         ])
         with torch.no_grad():
             logits = self.model(transform(crop).unsqueeze(0))
+            if logits.shape != (1, 96):
+                raise ValueError("invalid landmark model output shape")
             if not torch.isfinite(logits).all():
                 raise ValueError("non-finite landmark model output")
             coordinates = torch.sigmoid(logits).reshape(48, 2).tolist()

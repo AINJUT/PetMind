@@ -35,3 +35,10 @@ def test_fractional_crop_coordinates_are_mapped_to_supplied_box():
     model = predictor([0.0] * 96)
     points = model.predict_points(Image.new("RGB", (64, 64)), (0.5, 0.5, 63.5, 63.5))
     assert points == ((0.5, 0.5),) * 48
+
+
+@pytest.mark.parametrize("size", [94, 98, 192])
+def test_wrong_output_shape_is_rejected(size):
+    from PIL import Image
+    with pytest.raises(ValueError, match="shape"):
+        predictor([0.0] * size).predict_points(Image.new("RGB", (64, 64)), (0, 0, 64, 64))

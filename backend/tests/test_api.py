@@ -131,6 +131,9 @@ def test_full_observation_flow_and_user_isolation():
         )
         assert result.status_code == 200
         assert result.json()["fgs"]["head_score"] == 1
+        assert result.json()["fgs_summary"]["total"] == 1
+        assert result.json()["fgs_summary"]["normalized_score"] == "0.1"
+        assert result.json()["fgs_summary"]["action"] == "monitor"
 
         feedback = client.put(
             "/api/v1/analyses/{}/feedback".format(first.json()["id"]),

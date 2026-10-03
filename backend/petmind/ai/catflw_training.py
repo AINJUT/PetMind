@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import random
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
@@ -87,7 +88,35 @@ def crop_target(record):
     return box, normalize_points(record.pixel_points, box)
 
 
-def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: int = 32, image_size: int = 160, initial_checkpoint: Path = None) -> dict:
+def jitter_crop_target(record, image_size, rng, fraction=0.1):
+    """Perturb each crop edge, retaining every labelled point and image bounds.
+
+    Recompute targets in the perturbed frame so manual crop variation does not
+    teach the model contradictory coordinates. No flips: landmark indices
+    have left/right semantics that require an explicit permutation.
+    """
+    if not math.isfinite(fraction) or not 0 <= fraction <= 0.25:
+        raise ValueError("crop jitter must be between 0 and 0.25")
+    original, _ = crop_target(record)
+    width, height = image_size
+    if not (0 <= original[0] < original[2] <= width and
+            0 <= original[1] < original[3] <= height):
+        raise ValueError("training face box outside image")
+    if fraction == 0:
+        return crop_target(record)
+    x1, y1, x2, y2 = original
+    xs, ys = zip(*record.pixel_points)
+    dx, dy = (x2 - x1) * fraction, (y2 - y1) * fraction
+    box = (
+        max(0, math.floor(min(x1 + rng.uniform(-dx, dx), min(xs)))),
+        max(0, math.floor(min(y1 + rng.uniform(-dy, dy), min(ys)))),
+        min(width, math.ceil(max(x2 + rng.uniform(-dx, dx), max(xs)))),
+        min(height, math.ceil(max(y2 + rng.uniform(-dy, dy), max(ys)))),
+    )
+    return box, normalize_points(record.pixel_points, box)
+
+
+def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: int = 32, image_size: int = 160, initial_checkpoint: Path = None, crop_jitter: float = 0.1) -> dict:
     import torch
     from PIL import Image
     from torch import nn
@@ -98,11 +127,14 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
 
     if epochs < 1 or batch_size < 1 or image_size < 64:
         raise ValueError("invalid training settings")
+    if not math.isfinite(crop_jitter) or not 0 <= crop_jitter <= 0.25:
+        raise ValueError("crop jitter must be between 0 and 0.25")
     records = load_records(dataset_root)
     partitions = split_records(records)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(42)
+    crop_rng = random.Random(42)
     torch.set_num_threads(min(8, os.cpu_count() or 1))
     weights = MobileNet_V3_Small_Weights.DEFAULT
     normalizer = transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
@@ -124,7 +156,8 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
             record = self.items[index]
             with Image.open(record.image_path) as source:
                 image = source.convert("RGB")
-                crop_box, target = crop_target(record)
+                crop_box, target = jitter_crop_target(
+                    record, image.size, crop_rng, crop_jitter if self.augment else 0)
                 crop = image.crop(crop_box)
             return self.transform(crop), torch.tensor(target, dtype=torch.float32).flatten()
 
@@ -218,6 +251,7 @@ def train(dataset_root: Path, output_dir: Path, *, epochs: int = 8, batch_size: 
         "seed": 42,
         "image_size": image_size,
         "batch_size": batch_size,
+        "crop_jitter": crop_jitter,
         "holdout_test": test_metrics, "history": history,
         "mean_face_baseline_test_error": baseline_error,
         "beats_mean_face_baseline": test_metrics["mean_normalized_point_error"] < baseline_error,
@@ -237,8 +271,9 @@ def main():
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--image-size", type=int, default=160)
     parser.add_argument("--initial-checkpoint", type=Path, help="Fine-tune existing spatial weights; use a new output directory")
+    parser.add_argument("--crop-jitter", type=float, default=0.1, help="Training crop-edge jitter fraction, 0 to 0.25")
     args = parser.parse_args()
-    report = train(args.dataset, args.output, epochs=args.epochs, batch_size=args.batch_size, image_size=args.image_size, initial_checkpoint=args.initial_checkpoint)
+    report = train(args.dataset, args.output, epochs=args.epochs, batch_size=args.batch_size, image_size=args.image_size, initial_checkpoint=args.initial_checkpoint, crop_jitter=args.crop_jitter)
     print("test_error={:.5f}".format(report["holdout_test"]["mean_normalized_point_error"]))
 
 

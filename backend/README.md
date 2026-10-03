@@ -37,9 +37,9 @@ Worker 持续扫描回调等待任务。`PETMIND_PROVIDER_RESULT_TIMEOUT_SECONDS
 
 ## AI 接口边界
 
-当前主流程尚未接入真实猫脸、Landmark、FGS 或疼痛模型。已新增论文启发的视频猫脸/48 点关键点处理组件及质量门控，并可用 CatFLW 在本地训练已知猫脸框内的关键点模型；使用方法与尚未满足的模型条件见 [视频关键点开发说明](docs/video-landmarks.md)。默认预留 Provider 不运行识别算法。开发环境的合约模拟 Provider 只返回固定测试数据，不读取图片，并写入 simulated=true。生产环境禁止启用模拟 Provider。
+当前已支持手动猫脸框内的真实 48 点关键点预览；观察主流程尚未接入自动猫脸检测、FGS 或疼痛模型。已新增论文启发的视频猫脸/48 点关键点处理组件及质量门控，并可用 CatFLW 在本地训练已知猫脸框内的关键点模型；使用方法与尚未满足的模型条件见 [视频关键点开发说明](docs/video-landmarks.md)。默认预留 Provider 不运行识别算法。开发环境的合约模拟 Provider 只返回固定测试数据，不读取图片，并写入 simulated=true。生产环境禁止启用模拟 Provider。
 
-成功结果必须包含照片质量、五项 FGS、pain_score、风险、可信度、模型版本和数据集版本。低质量结果必须返回 unable，且不允许包含 FGS 或疼痛结论。
+成功结果必须包含照片质量、五项 FGS、pain_score、风险、可信度、模型版本和数据集版本。低质量结果必须返回 unable，且不允许包含 FGS 或疼痛结论。任一质量检查失败也不能成功返回评分；非模拟合格结果额外输出 `fgs_summary`，提供五项合计、标准化分数与联系兽医提示，详见 [健康观察评分说明](docs/health-scoring.md)。
 
 ## 数据与权限
 

@@ -1,0 +1,112 @@
+{
+  "dataset": "CatFLW",
+  "dataset_license": "CC BY-NC 4.0",
+  "total_samples": 2079,
+  "split_samples": {
+    "train": 1476,
+    "val": 260,
+    "test": 343
+  },
+  "split_groups": {
+    "train": 240,
+    "val": 44,
+    "test": 55
+  },
+  "split_method": "SHA256 filename family, seed PetMind-CatFLW-v1; not verified cat identity",
+  "architecture": "mobilenet_v3_small_spatial_48_point_head_v2",
+  "pretrained_backbone": "MobileNet_V3_Small_Weights.IMAGENET1K_V1",
+  "epochs_requested": 1,
+  "best_epoch": 0,
+  "device": "cpu",
+  "validation": {
+    "loss": 0.01745904706991636,
+    "mean_normalized_point_error": 0.040403532064878026
+  },
+  "initial_checkpoint_sha256": "a15590deccad3d967a661e92efb93241082c44d8b901fe57855c633724676b3e",
+  "initial_validation": {
+    "loss": 0.01745904706991636,
+    "mean_normalized_point_error": 0.040403532064878026
+  },
+  "frozen_backbone_batchnorm": true,
+  "seed": 42,
+  "image_size": 160,
+  "batch_size": 32,
+  "crop_jitter": 0.1,
+  "holdout_test": {
+    "loss": 0.017833976580085283,
+    "mean_normalized_point_error": 0.04093136332125427
+  },
+  "history": [
+    {
+      "epoch": 0,
+      "validation": {
+        "loss": 0.01745904706991636,
+        "mean_normalized_point_error": 0.040403532064878026
+      }
+    },
+    {
+      "epoch": 1,
+      "validation": {
+        "loss": 0.021576286795047615,
+        "mean_normalized_point_error": 0.04734536684476412
+      }
+    }
+  ],
+  "mean_face_baseline_test_error": 0.09304258494135821,
+  "beats_mean_face_baseline": true,
+  "metric_note": "Mean Euclidean error in integer-crop-normalized coordinates, shared with baseline; not the paper's NME or pain accuracy.",
+  "evaluation_note": "This repository used the same holdout for iterative model development; treat it as an internal benchmark, not an untouched external test.",
+  "capability_note": "Known-face-crop 48-point regression only; no face absence, multi-cat, quality confidence, FGS or pain model.",
+  "checkpoint_sha256": "6e76c71336e41003772b98734e575b55412de26bfa63246e961def0a919da5cb",
+  "crop_validation": {
+    "split": "val",
+    "jitter_fraction": 0.1,
+    "jitter_seed": 20261003,
+    "baseline": {
+      "checkpoint_sha256": "9827b807315d6bd3b0602d1fe201cc4eecf68b7cea86492d4e8b5879830c3619",
+      "original": {
+        "samples": 260,
+        "mean_normalized_point_error": 0.041952040409056965,
+        "p90_normalized_point_error": 0.06443095119102744,
+        "mean_filename_family_error": 0.04266801298733083
+      },
+      "jittered": {
+        "samples": 260,
+        "mean_normalized_point_error": 0.04846383674910249,
+        "p90_normalized_point_error": 0.07338034158070672,
+        "mean_filename_family_error": 0.04922588062131327
+      }
+    },
+    "candidate": {
+      "checkpoint_sha256": "6e76c71336e41003772b98734e575b55412de26bfa63246e961def0a919da5cb",
+      "original": {
+        "samples": 260,
+        "mean_normalized_point_error": 0.04040353271826139,
+        "p90_normalized_point_error": 0.0617765402484749,
+        "mean_filename_family_error": 0.041154464045491224
+      },
+      "jittered": {
+        "samples": 260,
+        "mean_normalized_point_error": 0.04372985136737414,
+        "p90_normalized_point_error": 0.0665305714024718,
+        "mean_filename_family_error": 0.04439442124213817
+      }
+    },
+    "improves_both_means": true,
+    "metric_note": "Euclidean point error normalized by original integer face box, identical denominator for original and jittered crops.",
+    "boundary": "Internal filename-family split; not verified independent cats, detection accuracy, FGS accuracy or clinical validation."
+  },
+  "training_provenance": {
+    "original_initial_checkpoint_sha256": "9827b807315d6bd3b0602d1fe201cc4eecf68b7cea86492d4e8b5879830c3619",
+    "interrupted_run_requested_epochs": 4,
+    "interrupted_run_best_saved_epoch": 3,
+    "interrupted_run_best_checkpoint_sha256": "a15590deccad3d967a661e92efb93241082c44d8b901fe57855c633724676b3e",
+    "note": "First run interrupted before final report. A separate one-epoch fine-tune with a fresh optimizer retained the initial epoch-3 weights; continuation best_epoch=0."
+  },
+  "relative_error_reduction": {
+    "original": 0.03691137965392677,
+    "jittered": 0.09768078012965042
+  },
+  "previous_internal_test_error": 0.04318112534614763,
+  "internal_test_relative_error_reduction": 0.052100588089329936
+}
