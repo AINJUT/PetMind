@@ -33,6 +33,8 @@
 
 除健康检查、能力声明和登录入口外，业务接口要求 Bearer 访问令牌。Provider 回调要求 Provider ID、Key ID、时间戳、Delivery ID 和 HMAC-SHA256 签名。Provider 接收任务时必须将 `analysis_id` 作为幂等键；HTTP 适配器同时发送 `Idempotency-Key`。轮换密钥时在 `PETMIND_PROVIDER_CALLBACK_KEYS` 同时配置 current 与 previous，确认旧任务清空后再移除 previous。
 
+Worker 持续扫描回调等待任务。`PETMIND_PROVIDER_RESULT_TIMEOUT_SECONDS` 默认 300 秒，从 Provider 接收任务时开始计时；已有缺少开始时间的任务以创建时间计时。超时后任务变为 `failed`，错误码为 `provider_timeout`，不会自动重复提交已接收的任务。迟到回调返回 409，已完成结果不受超时扫描影响。需要保持 Worker 运行才能执行超时回收。
+
 ## AI 接口边界
 
 当前主流程尚未接入真实猫脸、Landmark、FGS 或疼痛模型。已新增论文启发的视频猫脸/48 点关键点处理组件及质量门控，并可用 CatFLW 在本地训练已知猫脸框内的关键点模型；使用方法与尚未满足的模型条件见 [视频关键点开发说明](docs/video-landmarks.md)。默认预留 Provider 不运行识别算法。开发环境的合约模拟 Provider 只返回固定测试数据，不读取图片，并写入 simulated=true。生产环境禁止启用模拟 Provider。

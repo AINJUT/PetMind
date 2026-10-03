@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = Field(default=1.0, ge=0.1, le=60)
     worker_max_attempts: int = Field(default=3, ge=1, le=10)
     cleanup_max_attempts: int = Field(default=5, ge=1, le=20)
+    provider_result_timeout_seconds: int = Field(default=300, ge=10, le=86400)
     processing_timeout_seconds: int = Field(default=120, ge=10, le=3600)
     auth_rate_limit_per_minute: int = Field(default=10, ge=1, le=1000)
     analysis_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)

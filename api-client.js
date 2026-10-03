@@ -10,6 +10,7 @@
     constructor(baseURL = window.PETMIND_API_BASE || defaultBase) {
       this.baseURL = baseURL.replace(/\/$/, "");
       this.tokens = this.readTokens();
+      this.refreshPromise = null;
     }
     readTokens() { try { return JSON.parse(localStorage.getItem(TOKEN_KEY)) || null; } catch (_) { return null; } }
     saveTokens(tokens) { this.tokens = tokens; tokens ? localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens)) : localStorage.removeItem(TOKEN_KEY); }
@@ -19,21 +20,43 @@
         catch (error) { if (error.status !== 401) throw error; }
       }
       if (this.tokens?.refresh_token) {
-        try { return await this.refresh(); } catch (_) { this.saveTokens(null); }
+        const session = this.tokens;
+        try { return await this.refresh(); }
+        catch (error) {
+          if (error.status !== 401 || this.tokens !== session) throw error;
+          this.saveTokens(null);
+        }
       }
       const tokens = await this.request("/api/v1/sessions/guest", { method: "POST" }, false);
       this.saveTokens(tokens); return tokens;
     }
     async refresh() {
-      const tokens = await this.request("/api/v1/sessions/refresh", { method: "POST", body: JSON.stringify({ refresh_token: this.tokens.refresh_token }) }, false);
-      this.saveTokens(tokens); return tokens;
+      if (this.refreshPromise) return this.refreshPromise;
+      const session = this.tokens;
+      if (!session?.refresh_token) throw new APIError("登录状态已失效", 401);
+      this.refreshPromise = (async () => {
+        const tokens = await this.request("/api/v1/sessions/refresh", {
+          method: "POST", body: JSON.stringify({ refresh_token: session.refresh_token }),
+        }, false);
+        if (this.tokens !== session) throw new APIError("账户已切换，请重新操作", 409);
+        this.saveTokens(tokens);
+        return tokens;
+      })();
+      try { return await this.refreshPromise; }
+      finally { this.refreshPromise = null; }
     }
     async request(path, options = {}, retry = true) {
       const headers = new Headers(options.headers || {});
       if (options.body && !(options.body instanceof Blob) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
       if (this.tokens?.access_token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${this.tokens.access_token}`);
+      const session = this.tokens;
       const response = await fetch(path.startsWith("http") ? path : this.baseURL + path, { ...options, headers });
-      if (response.status === 401 && retry && this.tokens?.refresh_token) { await this.refresh(); return this.request(path, options, false); }
+      if (response.status === 401 && retry && this.tokens?.refresh_token) {
+        if (session?.user_id !== this.tokens.user_id) throw new APIError("账户已切换，请重新操作", 409);
+        // Another request may already have rotated the token while this one was in flight.
+        if (headers.get("Authorization") === `Bearer ${this.tokens.access_token}`) await this.refresh();
+        return this.request(path, options, false);
+      }
       if (!response.ok) {
         let detail = response.statusText;
         try { detail = (await response.json()).detail || detail; } catch (_) {}

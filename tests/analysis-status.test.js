@@ -94,3 +94,21 @@ test("history loads later pages without dropping or duplicating records", async 
   assert.equal(context.probe.getState().nextCursor, null);
   assert.doesNotMatch(context.probe.table(true), /加载更多/);
 });
+
+test("dispatching and provider timeouts explain the task state without health conclusions", () => {
+  const app = { innerHTML: "" };
+  const context = {
+    document: { querySelector(selector) { return selector === "#app" ? app : null; }, querySelectorAll() { return []; } },
+    PetMindAPI: class { ensureSession() { return new Promise(() => {}); } },
+    scrollTo() {}, setTimeout() {},
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { recordFrom, resultPage, setResult: value => result = value };", context);
+  context.probe.setResult(context.probe.recordFrom({ id: "job", status: "dispatching", created_at: "2026-10-03T00:00:00Z" }));
+  assert.match(context.probe.resultPage(), /提交中/);
+  context.probe.setResult(context.probe.recordFrom({ id: "job", status: "failed", failure_code: "provider_timeout", created_at: "2026-10-03T00:00:00Z" }));
+  const html = context.probe.resultPage();
+  assert.match(html, /超时/);
+  assert.match(html, /未产生健康观察结论/);
+  assert.doesNotMatch(html, /保存反馈|可信度|低风险|高风险/);
+});

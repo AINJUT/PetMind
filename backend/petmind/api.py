@@ -601,7 +601,7 @@ async def receive_provider_result(
     except ValidationError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.errors(include_context=False))
     analysis = db.scalar(
-        select(Analysis).options(selectinload(Analysis.fgs), selectinload(Analysis.feedback)).where(Analysis.id == analysis_id)
+        select(Analysis).options(selectinload(Analysis.fgs), selectinload(Analysis.feedback)).where(Analysis.id == analysis_id).with_for_update()
     )
     if not analysis:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="analysis not found")

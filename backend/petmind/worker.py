@@ -3,7 +3,7 @@ import time
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from .ai import DemoAnalysisProvider, ProviderDispatchError, get_analysis_provider
 from .config import get_settings
@@ -28,7 +28,22 @@ def record_heartbeat(db, worker_id=WORKER_ID, role="analysis"):
 
 def recover_stale_jobs(db):
     settings = get_settings()
-    deadline = utcnow() - timedelta(seconds=settings.processing_timeout_seconds)
+    now = utcnow()
+    provider_deadline = now - timedelta(seconds=settings.provider_result_timeout_seconds)
+    # A conditional update preserves a result committed before this timeout scan.
+    # Accepted tasks are not redispatched: a late result cannot identify a new attempt.
+    expired = db.execute(
+        update(Analysis).where(
+            Analysis.status == AnalysisStatus.awaiting_provider,
+            func.coalesce(Analysis.processing_started_at, Analysis.created_at) <= provider_deadline,
+        ).values(
+            status=AnalysisStatus.failed,
+            failure_code="provider_timeout",
+            completed_at=now,
+            lease_owner=None,
+            lease_expires_at=None,
+        ).execution_options(synchronize_session=False)
+    )
     stale = list(
         db.scalars(
             select(Analysis).where(
@@ -48,7 +63,7 @@ def recover_stale_jobs(db):
             job.status = AnalysisStatus.failed
             job.failure_code = "processing_timeout"
             job.completed_at = utcnow()
-    if stale:
+    if stale or expired.rowcount:
         db.commit()
 
 
@@ -85,6 +100,7 @@ def process_next_job() -> bool:
                     "status": AnalysisStatus.awaiting_provider if dispatch.accepted else AnalysisStatus.failed,
                     "lease_owner": None,
                     "lease_expires_at": None,
+                    "processing_started_at": utcnow(),
                 }
                 if not dispatch.accepted:
                     values.update(failure_code="provider_unavailable", completed_at=utcnow())
