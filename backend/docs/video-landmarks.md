@@ -51,3 +51,11 @@ python -m petmind.ai.catflw_training --dataset /path/to/CatFLW --initial-checkpo
 推理会拒绝非有限输出及映射后超出给定猫脸框的关键点，不会静默裁剪或生成替代坐标。这些检查仅验证数值有效性，不能证明图片确实包含猫脸，也不提供可信度或疼痛结论。
 
 2026-10-03 本地继续微调 4 轮，选择第 4 轮：验证误差 0.04427 → 0.04195（下降 5.24%）；343 张内部测试图片误差 0.04424 → 0.04318（下降 2.40%）。分区仍为 1476 / 260 / 343 张，沿用原内部基准，并非外部独立验证。完整参数与权重哈希见 [训练报告](model-reports/catflw-finetuned-v3.json)。新权重保存在本地 `backend/data/catflw-finetuned-v3/catflw_landmarks.pt`，不随代码仓库分发。
+
+## 网页手动画框与关键点预览
+
+启动 API 时使用安装了 `requirements-vision.txt` 的解释器，并设置 `PETMIND_LANDMARK_CHECKPOINT_PATH=data/catflw-finetuned-v3/catflw_landmarks.pt`。框选入口位于“开始观察”的照片下方。页面用鼠标或触摸拖动框选，以照片原始像素坐标提交 `(x1, y1, x2, y2)`；支持反向拖动和重画。后台按 EXIF 显示方向解释坐标。
+
+`POST /api/v1/media/{media_id}/landmarks` 接收 `{"box":[x1,y1,x2,y2]}`，要求当前账户拥有已上传照片、有有效上传分析授权，并通过限流和内容校验。响应含 `image_width`、`image_height`、`box` 与 48 个相对框归一化的 `points`，页面叠加橙色关键点。模型仅加载本地配置权重；未配置或视觉环境缺失时返回 503，页面会说明不可用。
+
+预览不创建健康观察记录，不进入健康趋势，不输出 FGS、质量置信度或疼痛判断。框选、换图及切换猫咪时，已有关键点清除，旧请求结果不能覆盖新选择。上传照片沿用账户媒体存储和删除机制。

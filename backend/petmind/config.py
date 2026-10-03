@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     s3_bucket: str = "petmind"
     s3_access_key: str = "petmind-local"
     s3_secret_key: str = "petmind-local-secret"
+    landmark_checkpoint_path: str = ""
     analysis_provider: str = "demo"
     provider_name: str = "reserved"
     provider_submit_url: str = ""

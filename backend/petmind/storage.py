@@ -38,6 +38,9 @@ def valid_image_bytes(data: bytes, content_type: str) -> bool:
 
 
 class StorageProvider:
+    def read_bytes(self, media: MediaAsset) -> bytes:
+        raise NotImplementedError
+
     def upload_descriptor(self, media: MediaAsset, raw_upload_token: str) -> Dict:
         raise NotImplementedError
 
@@ -71,6 +74,10 @@ class LocalStorageProvider(StorageProvider):
         if self.root not in path.parents:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid object key")
         return path
+
+    def read_bytes(self, media: MediaAsset) -> bytes:
+        with self.path_for(media).open("rb") as source:
+            return source.read(media.byte_size + 1)
 
     def upload_descriptor(self, media: MediaAsset, raw_upload_token: str) -> Dict:
         return {
@@ -148,6 +155,13 @@ class S3StorageProvider(StorageProvider):
             aws_access_key_id=settings.s3_access_key,
             aws_secret_access_key=settings.s3_secret_key,
         )
+
+    def read_bytes(self, media: MediaAsset) -> bytes:
+        body = self.client.get_object(Bucket=self.bucket, Key=media.object_key)["Body"]
+        try:
+            return body.read(media.byte_size + 1)
+        finally:
+            body.close()
 
     def upload_descriptor(self, media: MediaAsset, raw_upload_token: str) -> Dict:
         url = self.signing_client.generate_presigned_url(

@@ -57,3 +57,31 @@ test("editing a cat profile preserves coat color and coat length", () => {
   assert.equal(payload.coat_color, "橘色");
   assert.equal(payload.coat_length, "short");
 });
+
+test('landmark preview uploads audited media and submits the exact selected pixel box', async () => {
+  const calls = [];
+  const payloads = [
+    { id: 'media-box', upload: { url: 'http://upload', method: 'PUT' } },
+    null, { id: 'media-box' }, { status: 'landmarks_ready', points: Array(48).fill([0.5, 0.5]) },
+  ];
+  const context = {
+    window: {}, location: { protocol: 'http:', hostname: 'localhost' },
+    localStorage: { getItem() { return null; } }, Headers, Blob, crypto,
+    fetch: async (url, options) => {
+      calls.push({ url, options });
+      const body = payloads.shift();
+      return { ok: true, status: body === null ? 204 : 200, json: async () => body };
+    },
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync('api-client.js', 'utf8'), context);
+  const api = new context.window.PetMindAPI('http://api');
+  const response = await api.previewLandmarks(new Blob(['image'], { type: 'image/jpeg' }), 'cat-1', [200, 100, 600, 500]);
+  assert.equal(response.points.length, 48);
+  const reservation = JSON.parse(calls[0].options.body);
+  assert.equal(reservation.cat_id, 'cat-1');
+  assert.equal(reservation.consent_granted, true);
+  assert.equal(calls[3].url, 'http://api/api/v1/media/media-box/landmarks');
+  assert.deepEqual(JSON.parse(calls[3].options.body).box, [200, 100, 600, 500]);
+  assert.ok(!calls.some(call => call.url.endsWith('/api/v1/analyses')));
+});

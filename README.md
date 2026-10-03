@@ -20,3 +20,5 @@
     .venv/bin/pytest -q
 
 数据库结构由 Alembic 管理。首次启动和升级均先运行 `cd backend && .venv/bin/alembic -c alembic.ini upgrade head`。
+
+已提供手动画猫脸框和本地 48 点关键点预览。进入“开始观察”上传照片，在照片上拖动画框，确认上传分析授权后点击“定位 48 个关键点”。后台需使用视觉运行环境，并配置 `PETMIND_LANDMARK_CHECKPOINT_PATH`；详见 [模型说明](backend/docs/video-landmarks.md)。此预览不产生健康评分或健康观察记录。

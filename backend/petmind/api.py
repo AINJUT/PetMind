@@ -12,14 +12,17 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from .ai import get_analysis_provider
+from .landmark_preview import predict_preview, preview_capability
 from .config import get_settings
 from .cleanup import enqueue_storage_deletions
 from .database import get_db
-from .models import Analysis, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, Session as AuthSession, UsageScope, User, UserKind, WorkerHeartbeat, utcnow
+from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, Session as AuthSession, UsageScope, User, UserKind, WorkerHeartbeat, utcnow
 from .observability import dependency_status, metrics_text
 from .rate_limit import analysis_rate_limit, auth_rate_limit, provider_callback_rate_limit
 from .provider_auth import verify_provider_callback
 from .schemas import (
+    LandmarkPreviewIn,
+    LandmarkPreviewOut,
     AnalysisCreate,
     AnalysisOut,
     AnalysisPage,
@@ -150,6 +153,7 @@ def capabilities():
         "provider": "contract-demo" if settings.analysis_provider == "demo" else settings.provider_name,
         "face_analysis": {
             "status": "reserved",
+            "landmark_preview": preview_capability(),
             "provider": "contract-demo" if settings.analysis_provider == "demo" else settings.provider_name,
             "contract": "provider-result-v1",
             "accepted_inputs": ["image/jpeg", "image/png", "image/webp"],
@@ -390,6 +394,21 @@ def complete_presigned_media(media_id: str, db: Session = Depends(get_db), user:
     db.commit()
     db.refresh(media)
     return media
+
+
+@router.post("/media/{media_id}/landmarks", response_model=LandmarkPreviewOut,
+             dependencies=[Depends(analysis_rate_limit)])
+def preview_media_landmarks(media_id: str, body: LandmarkPreviewIn, db: Session = Depends(get_db),
+                            user: User = Depends(current_user)):
+    media = owned_media(db, user, media_id)
+    if media.status != MediaStatus.uploaded:
+        raise HTTPException(409, "照片尚未上传或已删除")
+    consent = db.scalar(select(AnalysisConsent).where(
+        AnalysisConsent.media_id == media.id, AnalysisConsent.user_id == user.id,
+        AnalysisConsent.revoked_at.is_(None)))
+    if not consent:
+        raise HTTPException(409, "需要有效的照片分析授权")
+    return predict_preview(media, body.box)
 
 
 @router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT)

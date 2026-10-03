@@ -122,6 +122,7 @@ services:
       - ./style.css:/usr/share/nginx/html/style.css:ro
       - ./app.js:/usr/share/nginx/html/app.js:ro
       - ./api-client.js:/usr/share/nginx/html/api-client.js:ro
+      - ./face-box.js:/usr/share/nginx/html/face-box.js:ro
     depends_on:
       - api
 

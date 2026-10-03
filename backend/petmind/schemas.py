@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Tuple
 from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -292,3 +292,18 @@ class HomeSummaryOut(BaseModel):
     latest_analysis: Optional[AnalysisOut]
     total_observations: int
     observed_days_last_7: int
+
+
+class LandmarkPreviewIn(BaseModel):
+    box: Tuple[float, float, float, float]
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+
+class LandmarkPreviewOut(BaseModel):
+    status: Literal["landmarks_ready"]
+    image_width: int
+    image_height: int
+    box: Tuple[float, float, float, float]
+    points: List[Tuple[float, float]] = Field(min_length=48, max_length=48)
+    coordinate_space: Literal["face_box_normalized"]
+    capability_note: str

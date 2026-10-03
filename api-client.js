@@ -90,7 +90,7 @@
       await this.request(`/api/v1/analyses/${item.id}`, { method: "DELETE" });
       try { await this.request(`/api/v1/media/${item.media_id}`, { method: "DELETE" }); } catch (_) {}
     }
-    async uploadAndAnalyze(file, catId, scenario) {
+    async uploadMedia(file, catId) {
       const bytes = await file.arrayBuffer();
       const hash = await crypto.subtle.digest("SHA-256", bytes);
       const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -98,6 +98,14 @@
       const upload = await fetch(media.upload.url, { method: media.upload.method, headers: new Headers(media.upload.headers || {}), body: file });
       if (!upload.ok) throw new APIError("照片上传失败", upload.status, await upload.text());
       await this.request(`/api/v1/media/${media.id}/complete`, { method: "POST" });
+      return media;
+    }
+    async previewLandmarks(file, catId, box) {
+      const media = await this.uploadMedia(file, catId);
+      return this.request(`/api/v1/media/${media.id}/landmarks`, { method: "POST", body: JSON.stringify({ box }) });
+    }
+    async uploadAndAnalyze(file, catId, scenario) {
+      const media = await this.uploadMedia(file, catId);
       const payload = { cat_id: catId, media_id: media.id, client_request_id: crypto.randomUUID() };
       if (scenario) payload.demo_scenario = scenario;
       const analysis = await this.request("/api/v1/analyses", { method: "POST", body: JSON.stringify(payload) });
