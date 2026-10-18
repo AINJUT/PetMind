@@ -136,3 +136,28 @@ test("FGS summary displays contact guidance separately from provider risk and hi
   context.probe.setResult(context.probe.recordFrom({...analysis, fgs_summary: null}));
   assert.doesNotMatch(context.probe.resultPage(), /4 \/ 10/);
 });
+
+test("owner reference shows evidence safely and does not invent confidence or missing scores", () => {
+  const context = {
+    document: { querySelector: () => ({innerHTML: ""}), querySelectorAll: () => [] },
+    PetMindAPI: class { ensureSession() { return new Promise(() => {}); } },
+    scrollTo() {}, setTimeout() {},
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = {recordFrom, resultPage, setResult: value => result = value};", context);
+  const base = {id: "reference", status: "succeeded", risk_level: "low", confidence: .99,
+    created_at: "2026-10-18T00:00:00Z", explanation: "双眼略收窄<script>alert(1)</script>",
+    fgs: {ear_score: 0, orbital_score: 1, muzzle_score: 0, whisker_score: 0, head_score: 0}};
+  context.probe.setResult(context.probe.recordFrom(base));
+  let html = context.probe.resultPage();
+  assert.match(html, /日常观察参考/);
+  assert.match(html, /双眼略收窄&lt;script&gt;/);
+  assert.doesNotMatch(html, /可信度|99%|<script>|0 \/ 2/);
+  assert.match(html, /未生成完整参考总分/);
+  assert.match(html, /食欲/);
+  context.probe.setResult(context.probe.recordFrom({...base, status: "unable", fgs: null, explanation: null, failure_code: "eyes_not_visible"}));
+  html = context.probe.resultPage();
+  assert.match(html, /眼睛未清晰露出/);
+  assert.match(html, /无法判断/);
+  assert.doesNotMatch(html, /0 \/ 2|未见明显/);
+});
