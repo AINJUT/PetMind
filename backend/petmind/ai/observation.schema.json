@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "ObservationUnit": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 2,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "evidence": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Evidence",
+          "type": "string"
+        },
+        "unscorable_reason": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unscorable Reason"
+        }
+      },
+      "required": [
+        "score",
+        "evidence",
+        "unscorable_reason"
+      ],
+      "title": "ObservationUnit",
+      "type": "object"
+    },
+    "ObservationUnits": {
+      "additionalProperties": false,
+      "properties": {
+        "ears": {
+          "$ref": "#/$defs/ObservationUnit"
+        },
+        "eyes": {
+          "$ref": "#/$defs/ObservationUnit"
+        },
+        "muzzle": {
+          "$ref": "#/$defs/ObservationUnit"
+        },
+        "whiskers": {
+          "$ref": "#/$defs/ObservationUnit"
+        },
+        "head": {
+          "$ref": "#/$defs/ObservationUnit"
+        }
+      },
+      "required": [
+        "ears",
+        "eyes",
+        "muzzle",
+        "whiskers",
+        "head"
+      ],
+      "title": "ObservationUnits",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "image_usable": {
+      "title": "Image Usable",
+      "type": "boolean"
+    },
+    "summary": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Summary",
+      "type": "string"
+    },
+    "units": {
+      "$ref": "#/$defs/ObservationUnits"
+    },
+    "next_steps": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "title": "Next Steps",
+      "type": "array"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "title": "Limitations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "image_usable",
+    "summary",
+    "units",
+    "next_steps",
+    "limitations"
+  ],
+  "title": "ObservationReport",
+  "type": "object"
+}

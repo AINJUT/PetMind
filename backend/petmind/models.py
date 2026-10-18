@@ -174,6 +174,7 @@ class Analysis(Base):
     confidence: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 5))
     quality_checks: Mapped[Optional[dict]] = mapped_column(JSON)
     explanation: Mapped[Optional[str]] = mapped_column(Text)
+    observation: Mapped[Optional[dict]] = mapped_column(JSON)
     failure_code: Mapped[Optional[str]] = mapped_column(String(80))
     model_version: Mapped[Optional[str]] = mapped_column(String(100))
     dataset_version: Mapped[Optional[str]] = mapped_column(String(100))

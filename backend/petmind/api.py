@@ -150,12 +150,18 @@ def capabilities():
     return {
         "api_version": "v1",
         "environment": settings.environment,
-        "provider": "contract-demo" if settings.analysis_provider == "demo" else settings.provider_name,
+        "provider": "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
         "face_analysis": {
-            "status": "reserved",
+            "status": "reference_configured" if settings.analysis_provider == "multimodal" and settings.multimodal_ready else "reserved",
+            "observation": {
+                "enabled": settings.analysis_provider == "multimodal",
+                "configured": settings.analysis_provider == "multimodal" and settings.multimodal_ready,
+                "kind": "multimodal_reference", "clinically_validated": False,
+                "external_processing": settings.analysis_provider == "multimodal",
+            },
             "landmark_preview": preview_capability(),
-            "provider": "contract-demo" if settings.analysis_provider == "demo" else settings.provider_name,
-            "contract": "provider-result-v1",
+            "provider": "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
+            "contract": "owner-observation-v1" if settings.analysis_provider == "multimodal" else "provider-result-v1",
             "accepted_inputs": ["image/jpeg", "image/png", "image/webp"],
         },
         "medical_boundary": "health_observation_only_not_diagnosis",

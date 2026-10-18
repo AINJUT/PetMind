@@ -103,6 +103,12 @@ def create_analysis(
     ))
     if not consent:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="active analysis consent is required")
+    settings = get_settings()
+    if settings.analysis_provider == "multimodal":
+        if not settings.multimodal_ready:
+            raise HTTPException(status_code=503, detail="multimodal service is not configured")
+        if consent.policy_version != "vision-external-v1":
+            raise HTTPException(status_code=409, detail="external image processing consent is required")
     analysis = Analysis(
         user_id=user.id,
         cat_id=body.cat_id,
@@ -121,7 +127,7 @@ def create_analysis(
         analysis.provider_job_id = "demo:{}".format(body.demo_scenario)
         analysis.status = AnalysisStatus.queued
     else:
-        analysis.provider = settings.provider_name
+        analysis.provider = "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name
         analysis.provider_job_id = None
         analysis.status = AnalysisStatus.queued
     db.commit()
@@ -189,6 +195,9 @@ def trend_query(user: User, cat_id: str, days: int):
             Analysis.cat_id == cat_id,
             Analysis.status == AnalysisStatus.succeeded,
             Analysis.simulated.is_(False),
+            Analysis.pain_score.is_not(None),
+            Analysis.risk_level.is_not(None),
+            Analysis.confidence.is_not(None),
             Analysis.created_at >= utcnow() - timedelta(days=days),
         )
         .order_by(Analysis.created_at.asc())

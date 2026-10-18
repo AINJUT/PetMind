@@ -65,3 +65,7 @@ Worker 持续扫描回调等待任务。`PETMIND_PROVIDER_RESULT_TIMEOUT_SECONDS
     git diff --check
 
 测试覆盖账户注册登录、游客升级、令牌轮换、会话撤销、用户隔离、一次性上传令牌、任务处理、幂等任务、低质量拒识、无法判断、反馈、首页汇总、趋势和删除确认。
+
+## 多模态日常观察
+
+已支持通过 Responses API 接入看图服务，输出逐项依据和可选参考分。配置方法见 [多模态观察接入](docs/multimodal-observation.md)。升级前先运行 Alembic，实际云端调用需要自行配置 API 密钥及支持图片和结构化输出的模型。

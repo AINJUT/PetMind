@@ -6,6 +6,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from .models import AnalysisStatus, FeedbackAgreement, MediaStatus, RiskLevel, UsageScope, UserKind, VetVisit
+from .observation import ObservationReport
 
 
 class ORMModel(BaseModel):
@@ -105,7 +106,7 @@ class MediaReserveIn(BaseModel):
     sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     usage_scope: UsageScope = UsageScope.analysis_only
     consent_granted: Literal[True]
-    policy_version: Literal["P0-2026-09"]
+    policy_version: Literal["P0-2026-09", "vision-external-v1"]
     consent_source: Literal["web", "native", "api"]
 
 
@@ -215,6 +216,7 @@ class AnalysisOut(ORMModel):
     confidence: Optional[Decimal]
     quality_checks: Optional[dict]
     explanation: Optional[str]
+    observation: Optional[ObservationReport] = None
     failure_code: Optional[str]
     model_version: Optional[str]
     dataset_version: Optional[str]
@@ -224,6 +226,13 @@ class AnalysisOut(ORMModel):
     fgs: Optional[FGSOut]
     created_at: datetime
     completed_at: Optional[datetime]
+
+    @computed_field
+    @property
+    def observation_summary(self) -> Optional[dict]:
+        if self.simulated or self.status not in (AnalysisStatus.succeeded, AnalysisStatus.unable) or self.observation is None:
+            return None
+        return self.observation.reference_summary
 
     @computed_field
     @property

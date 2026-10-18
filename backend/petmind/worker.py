@@ -83,6 +83,9 @@ def process_next_job() -> bool:
             return False
         job.lease_owner = str(uuid.uuid4())
         job.lease_expires_at = utcnow() + timedelta(seconds=settings.processing_timeout_seconds)
+        if settings.analysis_provider == "multimodal":
+            from .multimodal_worker import process_multimodal_job
+            return process_multimodal_job(db, job, settings)
         if settings.analysis_provider != "demo":
             media_key = db.get(__import__("petmind.models", fromlist=["MediaAsset"]).MediaAsset, job.media_id).object_key
             job.status = AnalysisStatus.dispatching

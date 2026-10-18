@@ -90,11 +90,11 @@
       await this.request(`/api/v1/analyses/${item.id}`, { method: "DELETE" });
       try { await this.request(`/api/v1/media/${item.media_id}`, { method: "DELETE" }); } catch (_) {}
     }
-    async uploadMedia(file, catId) {
+    async uploadMedia(file, catId, externalProcessing = false) {
       const bytes = await file.arrayBuffer();
       const hash = await crypto.subtle.digest("SHA-256", bytes);
       const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-      const media = await this.request("/api/v1/media/reservations", { method: "POST", body: JSON.stringify({ cat_id: catId, content_type: file.type || "image/jpeg", byte_size: file.size, sha256, usage_scope: "analysis_only", consent_granted: true, policy_version: "P0-2026-09", consent_source: "web" }) });
+      const media = await this.request("/api/v1/media/reservations", { method: "POST", body: JSON.stringify({ cat_id: catId, content_type: file.type || "image/jpeg", byte_size: file.size, sha256, usage_scope: "analysis_only", consent_granted: true, policy_version: externalProcessing ? "vision-external-v1" : "P0-2026-09", consent_source: "web" }) });
       const upload = await fetch(media.upload.url, { method: media.upload.method, headers: new Headers(media.upload.headers || {}), body: file });
       if (!upload.ok) throw new APIError("照片上传失败", upload.status, await upload.text());
       await this.request(`/api/v1/media/${media.id}/complete`, { method: "POST" });
@@ -104,8 +104,8 @@
       const media = await this.uploadMedia(file, catId);
       return this.request(`/api/v1/media/${media.id}/landmarks`, { method: "POST", body: JSON.stringify({ box }) });
     }
-    async uploadAndAnalyze(file, catId, scenario) {
-      const media = await this.uploadMedia(file, catId);
+    async uploadAndAnalyze(file, catId, scenario, externalProcessing = false) {
+      const media = await this.uploadMedia(file, catId, externalProcessing);
       const payload = { cat_id: catId, media_id: media.id, client_request_id: crypto.randomUUID() };
       if (scenario) payload.demo_scenario = scenario;
       const analysis = await this.request("/api/v1/analyses", { method: "POST", body: JSON.stringify(payload) });

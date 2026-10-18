@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import List
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     s3_secret_key: str = "petmind-local-secret"
     landmark_checkpoint_path: str = ""
     analysis_provider: str = "demo"
+    multimodal_api_key: SecretStr = SecretStr("")
+    multimodal_model: str = Field(default="", max_length=100)
+    multimodal_base_url: str = "https://api.openai.com/v1"
+    multimodal_timeout_seconds: float = Field(default=60, ge=5, le=90)
     provider_name: str = "reserved"
     provider_submit_url: str = ""
     provider_api_token: str = ""
@@ -47,6 +51,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def reject_development_secrets_in_production(self):
+        if self.analysis_provider == "multimodal":
+            from urllib.parse import urlsplit
+            url = urlsplit(self.multimodal_base_url)
+            if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+                raise ValueError("multimodal base URL must be an HTTPS API endpoint without credentials")
+            if self.multimodal_timeout_seconds + 10 >= self.processing_timeout_seconds:
+                raise ValueError("processing timeout must exceed multimodal timeout by more than 10 seconds")
         if self.environment == "production":
             if self.internal_api_token == "development-only-change-me":
                 raise ValueError("PETMIND_INTERNAL_API_TOKEN must be changed outside development")
@@ -61,6 +72,10 @@ class Settings(BaseSettings):
             if self.analysis_provider == "http" and not self.provider_submit_url:
                 raise ValueError("PETMIND_PROVIDER_SUBMIT_URL is required for the http provider")
         return self
+
+    @property
+    def multimodal_ready(self) -> bool:
+        return bool(self.multimodal_api_key.get_secret_value().strip() and self.multimodal_model.strip())
 
     @property
     def cors_origin_list(self) -> List[str]:

@@ -161,3 +161,32 @@ test("owner reference shows evidence safely and does not invent confidence or mi
   assert.match(html, /无法判断/);
   assert.doesNotMatch(html, /0 \/ 2|未见明显/);
 });
+
+test("multimodal reference preserves partial evidence and complete zero score", () => {
+  const context = {document: {querySelector: () => ({innerHTML:""}), querySelectorAll: () => []},
+    PetMindAPI: class {ensureSession(){return new Promise(()=>{});}}, scrollTo(){}, setTimeout(){}};
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe={recordFrom,resultPage,recordLabel,setResult:v=>result=v};", context);
+  const observation={image_usable:true,summary:"双眼略收窄",units:Object.fromEntries(["ears","eyes","muzzle","whiskers","head"].map(k=>[k,{score:k==="head"?null:0,evidence:"<img onerror=alert(1)>",unscorable_reason:k==="head"?"肩线看不清":null}])),next_steps:["观察食欲"],limitations:["单张照片"]};
+  const record=context.probe.recordFrom({id:"vision",status:"succeeded",created_at:"2026-10-18",observation,observation_summary:{total:null,scorable_count:4,action:"observe"}});
+  context.probe.setResult(record);
+  let html=context.probe.resultPage();
+  assert.match(html,/肩线看不清/);
+  assert.match(html,/&lt;img/);
+  assert.doesNotMatch(html,/<img onerror|可信度|FGS 参考分：/);
+  assert.match(context.probe.recordLabel(record),/部分观察/);
+  observation.units.head={score:0,evidence:"头高于肩线",unscorable_reason:null};
+  context.probe.setResult(context.probe.recordFrom({id:"vision",status:"succeeded",created_at:"2026-10-18",observation,observation_summary:{total:0,scorable_count:5,action:"observe"}}));
+  assert.match(context.probe.resultPage(),/0 \/ 10/);
+});
+
+test("multimodal setup and API failures give actionable messages", () => {
+  const context = {document: {querySelector: () => ({innerHTML:""}), querySelectorAll: () => []},
+    PetMindAPI: class {ensureSession(){return new Promise(()=>{});}}, scrollTo(){}, setTimeout(){}};
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe={recordFrom,resultPage,setResult:v=>result=v};", context);
+  for (const [failure, expected] of [["provider_auth_failed",/密钥/],["external_consent_required",/重新上传/],["provider_not_configured",/配置/]]) {
+    context.probe.setResult(context.probe.recordFrom({id:"job",status:"failed",failure_code:failure,created_at:"2026-10-18"}));
+    assert.match(context.probe.resultPage(), expected);
+  }
+});
