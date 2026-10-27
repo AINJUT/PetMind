@@ -68,3 +68,19 @@ result = predictor.predict(Image.open('cat.jpg'), bbox=[10, 20, 250, 260])
 ```
 
 推理时不把坐标裁切到图像内来掩盖错误，越界点附加复核提示。短头猫、侧脸、遮挡、眼病和项圈等子组尚无独立验证。数据没有FGS/疼痛标签，后续疼痛功能必须基于独立人工评分/临床标注，不能把关键点几何值改名为疼痛概率。
+
+## P0 猫脸检测器微调
+
+旧 Haar 基线可用 `CatFaceDetector(backend='haar')` 或验收命令 `--backend haar` 复现。新版使用 Torchvision SSDLite320/MobileNetV3 Large，数据框由本机 CatFLW 提供，不把猫身体框当作猫脸训练标签。
+
+```sh
+mkdir -p .torch-cache/hub/checkpoints
+curl --fail --location https://download.pytorch.org/models/ssdlite320_mobilenet_v3_large_coco-a79551df.pth --output .torch-cache/hub/checkpoints/ssdlite320_mobilenet_v3_large_coco-a79551df.pth
+PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -m ml.train_detector --device mps --epochs 40 --budget-epochs 12
+TORCH_HOME="$PWD/.torch-cache" .venv/bin/python -m ml.calibrate_verifier --checkpoint artifacts/catflw/ssd-detector/best.pt
+.venv/bin/python -m ml.acceptance --backend ssd --detector-checkpoint artifacts/catflw/ssd-detector/selected-gated.pt --out artifacts/mvp-ssd-gated-20261027
+```
+
+无 Apple GPU 时指定 `--device cpu`，训练会更慢。训练只读取 train、val 的像素和标签；验证集选择阈值和权重，记录每轮结果。`--epochs` 决定学习率调度长度，`--budget-epochs` 决定本次最大实际训练轮数。
+
+默认运行模型由本机 `artifacts/catflw/active-detector.json` 决定，其示例为 `{"backend":"ssd","checkpoint":"artifacts/catflw/ssd-detector/selected-gated.pt"}`。在完成验收并确认优于原基线后再配置。指定权重缺失时不自动回退；删去此配置可恢复旧 Haar 基线。模型权重、数据与激活配置都不纳入 Git。

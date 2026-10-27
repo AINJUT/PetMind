@@ -37,16 +37,18 @@ def summarize(rows):
   'latency_p95_ms':float(np.quantile([r['latency_ms'] for r in rows],.95))}
 
 
-def run(manifest_path,checkpoint,out):
+def run(manifest_path,checkpoint,out,backend="auto",detector_checkpoint=None):
  out=Path(out);out.mkdir(parents=True,exist_ok=True)
  m=json.loads(Path(manifest_path).read_text());torch.set_num_threads(4)
- detector=CatFaceDetector();predictor=LandmarkPredictor(checkpoint)
+ detector=CatFaceDetector(backend=backend,checkpoint=detector_checkpoint);predictor=LandmarkPredictor(checkpoint)
+ if getattr(detector.impl,'training_fingerprint',m['dataset_fingerprint'])!=m['dataset_fingerprint']:raise ValueError('Detector split fingerprint mismatch')
  if m['dataset_fingerprint']!=predictor.training_fingerprint:raise ValueError('Split fingerprint mismatch')
  rows=[r for r in m['records'] if r['split']=='test'];results=[]
  predictor.predict(Image.new('RGB',(160,160)),[0,0,160,160])
  for i,r in enumerate(rows):
   path=Path(m['data_root'])/r['image'];raw=path.read_bytes()
   if hashlib.sha256(raw).hexdigest()!=r['sha256']:raise ValueError('Image changed: '+r['id'])
+  if hashlib.sha256((Path(m['data_root'])/r['label']).read_bytes()).hexdigest()!=r['label_sha256']:raise ValueError('Label changed: '+r['id'])
   im=Image.open(path).convert('RGB');start=time.perf_counter();boxes=detector.detect(im)
   item={'id':r['id'],'candidates':len(boxes),'boxes':boxes,'target_bbox':r['bbox'],'best_iou':max([box_iou(b,r['bbox']) for b in boxes],default=0)}
   diagonal=np.linalg.norm(np.array(r['bbox'][2:])-r['bbox'][:2]);target=np.array(r['landmarks'])
@@ -60,7 +62,8 @@ def run(manifest_path,checkpoint,out):
   if i%50==0:print(f'{i+1}/{len(rows)}',flush=True)
  report=summarize(results)
  report.update({'model_version':predictor.model_version,'checkpoint_sha256':predictor.checkpoint_sha256,
-  'dataset_fingerprint':m['dataset_fingerprint'],'detector_offsets':detector.offsets,
+  'dataset_fingerprint':m['dataset_fingerprint'],'detector_offsets':detector.offsets,'detector_backend':detector.backend,'detector_version':detector.model_version,
+  'detector_checkpoint_sha256':hashlib.sha256(detector.impl.path.read_bytes()).hexdigest() if hasattr(detector.impl,'path') else None,
   'annotated_box_mean_nme':float(np.mean([r['annotated_box_nme'] for r in results])),
   'metric_definitions':{'automatic_usable_rate':'single candidate AND IoU >= .5 AND NME <= .05, divided by ALL test images',
    'target_recall_iou50':'at least one candidate matches annotated target; includes user-selection cases',
@@ -89,4 +92,4 @@ def run(manifest_path,checkpoint,out):
  return report
 
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--manifest',default='artifacts/catflw/manifest.json');p.add_argument('--checkpoint',default='artifacts/catflw/multiscale/best.pt');p.add_argument('--out',default='artifacts/mvp-acceptance-20261026');a=p.parse_args();run(a.manifest,a.checkpoint,a.out)
+ p=argparse.ArgumentParser();p.add_argument('--manifest',default='artifacts/catflw/manifest.json');p.add_argument('--checkpoint',default='artifacts/catflw/multiscale/best.pt');p.add_argument('--out',default='artifacts/mvp-acceptance-20261026');p.add_argument('--backend',choices=['auto','haar','ssd'],default='auto');p.add_argument('--detector-checkpoint');a=p.parse_args();run(a.manifest,a.checkpoint,a.out,a.backend,a.detector_checkpoint)

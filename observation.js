@@ -571,7 +571,7 @@
       state.ready = data.landmark_model && data.landmark_model.ready === true;
       $('model-state').textContent = state.ready ? '关键点模型已就绪' : '关键点模型待训练';
       $('model-state').classList.toggle('ready', state.ready);
-      $('model-detail').textContent = state.ready ? `模型版本：${data.landmark_model.version || '未提供'}` : '暂未找到可用模型权重。完成本机训练后，点击刷新状态。人工观察可独立使用。';
+      $('model-detail').textContent = state.ready ? `猫脸检测：${data.face_detector?.ready ? data.face_detector.version : '不可用'} · 关键点：${data.landmark_model.version || '未提供'}` : '暂未找到可用模型权重。完成本机训练后，点击刷新状态。人工观察可独立使用。';
     } catch (error) {
       state.ready = false;
       $('model-state').textContent = '本机服务未连接';

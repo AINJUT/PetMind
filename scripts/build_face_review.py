@@ -1,4 +1,5 @@
 """Build a self-contained local review page from existing labelled test failures."""
+import argparse
 import base64
 import hashlib
 import io
@@ -7,8 +8,12 @@ from pathlib import Path
 from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]
+parser=argparse.ArgumentParser()
+parser.add_argument('--metrics',default='artifacts/mvp-acceptance-20261026/metrics.json')
+args=parser.parse_args()
 m=json.loads((ROOT/'artifacts/catflw/manifest.json').read_text())
-a=json.loads((ROOT/'artifacts/mvp-acceptance-20261026/metrics.json').read_text())
+a=json.loads((ROOT/args.metrics).read_text())
+if a['dataset_fingerprint']!=m['dataset_fingerprint']:raise ValueError('Review split fingerprint mismatch')
 lookup={r['id']:r for r in m['records']}
 groups=[('未检出',lambda r:r['candidates']==0,8),('多个候选',lambda r:r['candidates']>1,4),('单框位置错误',lambda r:r['candidates']==1 and r['best_iou']<.5,4),('点位偏差较大',lambda r:r['candidates']==1 and r['best_iou']>=.5 and r.get('auto_nme',0)>.05,4)]
 items=[]

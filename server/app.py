@@ -75,7 +75,13 @@ def create_app(checkpoint=None):
                 model = {'ready': True, 'version': version, 'bbox_source': 'automatic_or_manual'}
             except HTTPException as exc:
                 model = {'ready': False, 'version': None, 'message': exc.detail}
-        return {'landmark_model': model, 'pain_model': {'ready': False, 'status': 'awaiting_labels'}}
+        try:
+            from ml.detection import CatFaceDetector
+            detector = CatFaceDetector()
+            detection = {'ready': True, 'backend':detector.backend, 'version':detector.model_version}
+        except (OSError, ValueError, RuntimeError, KeyError):
+            detection = {'ready':False,'message':'猫脸检测权重不可用，请检查模型配置。'}
+        return {'face_detector':detection, 'landmark_model': model, 'pain_model': {'ready': False, 'status': 'awaiting_labels'}}
 
     @app.post('/api/landmarks')
     async def landmarks(image: UploadFile = File(...), bbox: str | None = Form(None)):
@@ -94,13 +100,19 @@ def create_app(checkpoint=None):
                     rgb = ImageOps.exif_transpose(original).convert('RGB')
                     rgb.load()
             box_source = 'manual'
+            detection_info = None
             if bbox is None:
                 from ml.detection import CatFaceDetector
-                boxes = CatFaceDetector().detect(rgb)
+                try:
+                    detector = CatFaceDetector()
+                    boxes = detector.detect(rgb)
+                    detection_info = {'backend':detector.backend,'version':detector.model_version}
+                except (OSError, ValueError, RuntimeError, KeyError):
+                    raise HTTPException(503,'猫脸检测模型不可用，请检查模型配置，或直接拖框后定位。')
                 if len(boxes) == 0:
-                    raise HTTPException(422, '未检测到清晰的正面猫脸，请在原图上手工框选后重试。')
+                    raise HTTPException(422, '未检测到可用猫脸，请在原图上手工框选后重试。')
                 if len(boxes) > 1:
-                    return {'status':'selection_required', 'candidates':boxes, 'image_width':rgb.width, 'image_height':rgb.height, 'message':'请选择要观察的候选猫脸；候选框也可能误检。'}
+                    return {'status':'selection_required', 'detector':detection_info, 'candidates':boxes, 'image_width':rgb.width, 'image_height':rgb.height, 'message':'请选择要观察的候选猫脸；候选框也可能误检。'}
                 box = boxes[0]
                 box_source = 'automatic'
             else:
@@ -117,7 +129,7 @@ def create_app(checkpoint=None):
             except ValueError as exc:
                 raise HTTPException(422, str(exc))
         result['warnings'] = [w for w in result['warnings'] if 'automatic face detection' not in w]
-        return {**result, 'bbox_source':box_source, 'status':'ok', 'image_width':rgb.width, 'image_height':rgb.height,
+        return {**result, 'detector':detection_info, 'bbox_source':box_source, 'status':'ok', 'image_width':rgb.width, 'image_height':rgb.height,
                 'pain': {'status':'awaiting_labels', 'scores':None, 'message':'现有数据没有疼痛标签，请填写人工观察。'}}
 
     @app.post('/api/vision/deepseek')

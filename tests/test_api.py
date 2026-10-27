@@ -108,6 +108,8 @@ def test_auto_detection_missing_and_multiple_require_manual_box(tmp_path, monkey
 
 
 def test_auto_detection_uses_original_pixel_box(monkeypatch):
+    if not Path('artifacts/catflw/multiscale/best.pt').is_file():
+        pytest.skip('Real landmark checkpoint integration requires local training artifacts')
     from ml.detection import CatFaceDetector
     from server.app import create_app
     monkeypatch.setattr(CatFaceDetector,'detect',lambda self,image:[[10,10,90,90]])
@@ -128,3 +130,15 @@ def test_home_uses_real_observation_and_demo_is_separate(tmp_path):
         assert 'src="app.js"' not in page.text
     assert 'src="app.js"' in c.get('/demo').text
     assert 'href="/demo"' in c.get('/observe').text
+
+
+def test_missing_detector_returns_actionable_error(monkeypatch):
+    from ml.detection import CatFaceDetector
+    def missing(self,image):
+        raise FileNotFoundError('test missing weights')
+    monkeypatch.setattr(CatFaceDetector,'detect',missing)
+    b=io.BytesIO();Image.new('RGB',(100,100)).save(b,format='PNG')
+    response=TestClient(__import__('server.app',fromlist=['create_app']).create_app()).post('/api/landmarks',files={'image':('cat.png',b.getvalue(),'image/png')})
+    assert response.status_code==503
+    assert '模型不可用' in response.json()['detail']
+    assert 'landmarks' not in response.json()
