@@ -13,6 +13,7 @@
   }
   const REGION_COLORS = {ear:'#83caff',eye:'#ffe07d',muzzle:'#7effd0'};
   const MAX_BYTES = 8 * 1024 * 1024;
+  const PAIN_STORE_KEY = 'petmind.pain.observations.v1';
   const STORE_KEY = 'petmind.observations.v1';
 
   function normalizeDragBox(start, end, width, height) {
@@ -121,7 +122,15 @@
     if(mode.includes('s'))b=clamp(b+dy,t+minY,height);
     return [l,t,r,b].map(Math.round);
   }
-  const helpers = { editFaceBox, hitFaceBox, makeVisionExport, landmarkRegion, normalizeDragBox, validateBox, buildAssessment, createRevisionGate, makeRecord, validateImageFile, makeExport };
+  function makePainRecord(result,file,imageId) {
+    makeVisionExport(result,imageId,file.name);
+    if (result.schema_version!=='petmind.pain.v1' || !result.pain_estimate ||
+        result.pain_estimate.source!=='model_unvalidated' || result.clinical_validation!==false ||
+        !['estimated','unable'].includes(result.pain_estimate.status)) throw new Error('痛苦程度观察返回格式不正确。');
+    return JSON.parse(JSON.stringify({schema_version:'petmind.pain_record.v1',created_at:new Date().toISOString(),
+      image:{name:file.name,sha256:imageId},result}));
+  }
+  const helpers = { makePainRecord, editFaceBox, hitFaceBox, makeVisionExport, landmarkRegion, normalizeDragBox, validateBox, buildAssessment, createRevisionGate, makeRecord, validateImageFile, makeExport };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof document === 'undefined') return;
 
@@ -185,13 +194,14 @@
     ctx.drawImage(state.image, 0, 0, canvas.width, canvas.height);
     const sx = canvas.width / state.image.naturalWidth;
     const sy = canvas.height / state.image.naturalHeight;
-    candidates.forEach((box,i)=>{
+    const auxiliaryOpen=$('auxiliary-tools').open;
+    (auxiliaryOpen?candidates:[]).forEach((box,i)=>{
       ctx.strokeStyle='#ffe07d';ctx.lineWidth=3;
       ctx.strokeRect(box[0]*sx,box[1]*sy,(box[2]-box[0])*sx,(box[3]-box[1])*sy);
       ctx.fillStyle='#142820';ctx.fillRect(box[0]*sx,box[1]*sy,70,24);
       ctx.fillStyle='white';ctx.font='16px system-ui';ctx.fillText(`候选 ${i+1}`,box[0]*sx+4,box[1]*sy+18);
     });
-    if (state.bbox) {
+    if (state.bbox && auxiliaryOpen) {
       const [x1, y1, x2, y2] = state.bbox;
       ctx.fillStyle = '#14282058';
       ctx.beginPath();
@@ -207,7 +217,7 @@
         ctx.strokeStyle='#386851';ctx.lineWidth=2;ctx.strokeRect(x*sx-handleSize/2,y*sy-handleSize/2,handleSize,handleSize);
       }
     }
-    if (state.prediction && $('show-points').checked) {
+    if (auxiliaryOpen && state.prediction && $('show-points').checked) {
       state.prediction.landmarks.forEach(([x, y], i) => {
         if ($('region-select').value !== 'all' && $('region-select').value !== landmarkRegion(i)) return;
         ctx.beginPath();
@@ -273,8 +283,9 @@
     renderPhoto();
     updateButtons();
   }
+  $('auxiliary-tools').addEventListener('toggle',renderPhoto);
   canvas.addEventListener('pointerdown', event => {
-    if (!state.image || event.button !== 0 || activePointer !== null) return;
+    if (!state.image || !$('auxiliary-tools').open || event.button !== 0 || activePointer !== null) return;
     event.preventDefault();activePointer=event.pointerId;canvas.setPointerCapture(event.pointerId);
     const point=pointFromEvent(event),tolerance=(event.pointerType==='touch'?22:12)*state.image.naturalWidth/canvas.getBoundingClientRect().width;
     drag={start:point,box:state.bbox?.slice(),kind:state.boxKind,mode:hitFaceBox(state.bbox,point,tolerance)};
@@ -282,6 +293,7 @@
   });
   canvas.addEventListener('pointermove', event => {
     if(!state.image)return;
+    if(!$('auxiliary-tools').open){canvas.style.cursor='default';return;}
     const point=pointFromEvent(event);
     if (!drag || event.pointerId !== activePointer) {
       const mode=hitFaceBox(state.bbox,point,12*state.image.naturalWidth/canvas.getBoundingClientRect().width);
@@ -314,6 +326,7 @@
     cancelVision();
     visionResult=null;
     $('deepseek-export').disabled=true;
+    $('pain-save').disabled=true;$('pain-result').hidden=true;
     $('deepseek-consent').checked=false;
     $('deepseek-output').textContent='';
     $('deepseek-status').textContent='';
@@ -360,7 +373,7 @@
       state.bbox=normalizeDragBox([img.naturalWidth*.15,img.naturalHeight*.15],[img.naturalWidth*.85,img.naturalHeight*.85],img.naturalWidth,img.naturalHeight);
       state.boxKind='preset';syncBoxSummary();
       renderPhoto();
-      announce('照片已载入。勾选本机处理后点击自动定位；也可以手工框选。');
+      announce('照片已载入。可评估面部疼痛表现，或展开辅助工具调整猫脸框。');
     } catch (error) {
       if (imageGate.isCurrent(revision)) announce(error.message || '无法解码图片，请更换图片。', true);
     }
@@ -439,12 +452,18 @@
     $('deepseek-cancel').disabled=true;
   }
   $('deepseek-cancel').addEventListener('click',()=>{cancelVision();$('deepseek-status').textContent='已取消等待，未生成结果。';});
+  function openPainExport(data) {
+    $('pain-export-json').value=JSON.stringify(data,null,2);
+    $('pain-export-dialog').showModal();
+  }
+  $('pain-export-close').addEventListener('click',()=>$('pain-export-dialog').close());
+  $('pain-export-download').addEventListener('click',()=>{
+    const url=URL.createObjectURL(new Blob([$('pain-export-json').value],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download='petmind-pain-observation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
   $('deepseek-export').addEventListener('click',()=>{
-    try {
-      const data=makeVisionExport(visionResult,state.imageId,state.file.name);
-      const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-      const a=document.createElement('a');a.href=url;a.download='petmind-deepseek-result.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    } catch(error) {announce(error.message,true);}
+    try {openPainExport(makeVisionExport(visionResult,state.imageId,state.file.name));}
+    catch(error){announce(error.message,true);}
   });
   $('deepseek-analyze').addEventListener('click',async()=>{
     if (!state.file) { announce('请先选择猫咪照片。',true);return; }
@@ -452,21 +471,65 @@
     cancelVision();
     const controller=new AbortController();visionController=controller;
     const token=imageGate.current();
-    visionResult=null;$('deepseek-export').disabled=true;
+    visionResult=null;$('deepseek-export').disabled=true;$('pain-save').disabled=true;$('pain-result').hidden=true;
     $('deepseek-analyze').disabled=true;$('deepseek-cancel').disabled=false;
     $('deepseek-output').textContent='';$('deepseek-status').textContent='正在调用 DeepSeek 图片接口…';
     const form=new FormData();form.append('image',state.file);
     try {
-      const data=await parseResponse(await fetch('/api/vision/deepseek',{method:'POST',body:form,signal:controller.signal}));
+      const data=await parseResponse(await fetch('/api/pain/estimate',{method:'POST',body:form,signal:controller.signal}));
       if (!imageGate.isCurrent(token) || visionController!==controller) return;
-      makeVisionExport(data,state.imageId,state.file.name);
-      visionResult=data;$('deepseek-export').disabled=false;
+      makePainRecord(data,state.file,state.imageId);
+      visionResult=data;$('deepseek-export').disabled=false;$('pain-save').disabled=false;renderPain(data.pain_estimate);
       $('deepseek-output').textContent=data.analysis;
       $('deepseek-status').textContent=`来源：DeepSeek API · ${data.model} · 请求：${data.request_id || '未提供'} · 未经临床验证`;
     } catch(error) {
       if(imageGate.isCurrent(token) && visionController===controller && error.name!=='AbortError') $('deepseek-status').textContent=error.message;
     } finally { if(visionController===controller) cancelVision(); }
   });
+
+  function renderPain(pain) {
+    $('pain-result').hidden=false;
+    $('pain-score').textContent=pain.status==='estimated' ? `${pain.total} / ${pain.max_score}` : '无法判断';
+    $('pain-score-detail').textContent=pain.status==='estimated' ? `FGS 面部评分参考（模型估计） · ${pain.scorable_count}/5 项可评分 · 归一化 ${pain.ratio.toFixed(2)}` : '不输出总分，不将缺失项目当作零分。';
+    $('pain-summary-text').textContent=pain.summary;
+    $('pain-limits').textContent=[...(pain.unable_reasons||[]),...(pain.quality_issues||[]),...(pain.limitations||[]),pain.message].filter(Boolean).join('；');
+    $('pain-units').replaceChildren();
+    for(const [key,label] of ACTIONS) {
+      const unit=pain.action_units[key],card=document.createElement('div');card.className='pain-unit';
+      const heading=document.createElement('strong');heading.textContent=`${label}：${unit.score===null?'无法评分':`${unit.score}/2`}`;
+      const evidence=document.createElement('p');evidence.textContent=unit.evidence;
+      const uncertainty=document.createElement('small');uncertainty.textContent=[unit.reason,unit.uncertainty].filter(Boolean).join('；');
+      card.append(heading,evidence,uncertainty);$('pain-units').append(card);
+    }
+    $('pain-card').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  function renderPainHistory(records) {
+    $('pain-history').replaceChildren();
+    for(const record of records) {
+      const li=document.createElement('li'),details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
+      summary.textContent=`${new Date(record.created_at).toLocaleString('zh-CN')} · ${record.image.name} · 模型观察 · ${record.result.pain_estimate.status==='unable'?'无法判断':`${record.result.pain_estimate.total}/${record.result.pain_estimate.max_score}`}`;
+      pre.textContent=JSON.stringify(record,null,2);pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';details.append(summary,pre);const exportButton=document.createElement('button');exportButton.className='secondary';exportButton.textContent='导出此记录';exportButton.addEventListener('click',()=>{try{openPainExport(makeVisionExport(record.result,record.image.sha256,record.image.name));}catch(error){announce(error.message,true);}});const viewButton=document.createElement('button');viewButton.className='secondary';viewButton.textContent='查看此记录';viewButton.addEventListener('click',()=>{
+        try {
+          if(state.imageId!==record.image.sha256) throw new Error('请先载入这条记录对应的原图，再查看结构化结果。');
+          makePainRecord(record.result,state.file,state.imageId);cancelVision();visionResult=record.result;
+          $('deepseek-output').textContent=record.result.analysis;$('deepseek-export').disabled=false;$('pain-save').disabled=false;
+          $('deepseek-status').textContent=`历史模型观察 · ${record.result.model} · 请求：${record.result.request_id || '未提供'} · 非新调用`;
+          renderPain(record.result.pain_estimate);
+        }catch(error){announce(error.message,true);}
+      });li.append(details,viewButton,exportButton);$('pain-history').append(li);
+    }
+    if(!records.length)$('pain-history').textContent='暂无模型观察记录。';
+  }
+  function painHistory() {
+    try {const rows=JSON.parse(localStorage.getItem(PAIN_STORE_KEY)||'[]');return Array.isArray(rows)?rows.filter(r=>r?.schema_version==='petmind.pain_record.v1' && r?.result?.pain_estimate && r?.image?.name).slice(0,50):[];}
+    catch{return [];}
+  }
+  $('pain-save').addEventListener('click',()=>{
+    try {const record=makePainRecord(visionResult,state.file,state.imageId);const records=[record,...painHistory()].slice(0,50);
+      localStorage.setItem(PAIN_STORE_KEY,JSON.stringify(records));renderPainHistory(records);announce('模型观察已保存，未写入人工训练标签。');}
+    catch(error){announce(`未保存：${error.message}，可改用导出。`,true);}
+  });
+  renderPainHistory(painHistory());
 
   $('score-fields').innerHTML = ACTIONS.map(([key, label], i) => `<div class="action-unit"><div class="unit-heading"><span class="unit-number">0${i + 1}</span><label for="score-${key}">${label}</label></div><select id="score-${key}" name="${key}" required><option value="">选择评分</option><option value="0">0 分</option><option value="1">1 分</option><option value="2">2 分</option><option value="unscorable">无法评分</option></select><div id="reason-wrap-${key}" class="reason" hidden><label for="reason-${key}">无法评分的原因</label><input id="reason-${key}" maxlength="300" placeholder="例如：遮挡、角度不足"></div></div>`).join('');
   ACTIONS.forEach(([key]) => {
@@ -569,7 +632,7 @@
     try {
       const data = await parseResponse(await fetch('/api/health'));
       state.ready = data.landmark_model && data.landmark_model.ready === true;
-      $('model-state').textContent = state.ready ? '关键点模型已就绪' : '关键点模型待训练';
+      $('model-state').textContent = state.ready ? '辅助定位服务已就绪' : '辅助定位未就绪，疼痛参考可独立使用';
       $('model-state').classList.toggle('ready', state.ready);
       $('model-detail').textContent = state.ready ? `猫脸检测：${data.face_detector?.ready ? data.face_detector.version : '不可用'} · 关键点：${data.landmark_model.version || '未提供'}` : '暂未找到可用模型权重。完成本机训练后，点击刷新状态。人工观察可独立使用。';
     } catch (error) {

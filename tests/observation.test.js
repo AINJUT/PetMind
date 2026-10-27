@@ -106,3 +106,13 @@ test('dragging a preset box moves and resizes within image bounds',()=>{
  assert.deepEqual(editFaceBox([20,20,80,80],'se',[80,80],[0,0],100,100),[20,20,28,28]);
  assert.deepEqual(editFaceBox([20,20,80,80],'w',[20,50],[-20,50],100,100),[0,20,80,80]);
 });
+
+test('model pain records keep model provenance and never create human training annotations',()=>{
+ const {makePainRecord}=require('../observation.js');
+ const result={schema_version:'petmind.pain.v1',source:'deepseek_api',image_sha256:'abc',analysis:'原文',clinical_validation:false,
+  pain_estimate:{source:'model_unvalidated',status:'unable',total:null,ratio:null}};
+ const record=makePainRecord(result,{name:'cat.jpg'},'abc');
+ assert.equal(record.result.pain_estimate.source,'model_unvalidated');
+ assert.equal(record.annotations,undefined);
+ assert.throws(()=>makePainRecord(result,{name:'cat.jpg'},'other'));
+});

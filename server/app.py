@@ -139,6 +139,13 @@ def create_app(checkpoint=None):
         await image.close()
         return await analyze(raw)
 
+    @app.post('/api/pain/estimate')
+    async def pain_estimate(image: UploadFile = File(...)):
+        from .deepseek import analyze
+        raw = await image.read(MAX_BYTES + 1)
+        await image.close()
+        return await analyze(raw, structured=True)
+
     @app.post('/api/pain/assess')
     def pain_assess(observation: Assessment):
         return assess(observation)

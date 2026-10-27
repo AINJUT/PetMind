@@ -9,3 +9,7 @@
 #landmark-result .toggle-row{margin-top:14px}
 #score-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
 @media(max-width:600px){#score-fields{grid-template-columns:1fr}}
+
+.auxiliary{border-top:1px solid #e4e8dd;padding-top:14px;margin-top:16px}.auxiliary summary,details summary{cursor:pointer;color:#426139}.pain-summary{background:#eef4e6;border-radius:14px;padding:22px;margin-top:18px}.pain-summary>strong{display:block;font-size:36px}.pain-unit{padding:15px 0;border-bottom:1px solid #e5e9de}.pain-unit p{margin:6px 0}.pain-unit small{color:#7a7565}#pain-history{list-style:none;padding:0}#pain-history li{padding:12px 0;border-bottom:1px solid #e5e9de}
+
+dialog{width:min(760px,92vw);max-height:90vh;border:1px solid #d8e2ce;border-radius:16px;padding:24px;background:#fffef9;color:#284438}dialog::backdrop{background:#14282088}#pain-export-json{width:100%;font:12px monospace;resize:vertical;border:1px solid #d8e2ce;border-radius:8px;padding:12px}
