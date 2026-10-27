@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#386851"><title>PetMind · 本机猫脸观察</title><link rel="stylesheet" href="observation.css"></head>
+<body>
+<header class="site-header"><a class="brand" href="/observe"><span class="brand-icon">◉</span> PetMind <small>本机研究观察</small></a><a class="text-button" href="/demo">查看演示原型 →</a></header>
+<main>
+  <div class="intro"><p class="eyebrow">LOOK CLOSER. KEEP A RECORD.</p><h1>把每一次观察，<br>变成清晰的记录。</h1><p>自动框选猫脸，放大查看模型定位，再独立填写五项面部观察。</p></div>
+  <section class="model-banner" aria-label="模型状态"><div><span id="model-state" class="state">正在连接本机服务…</span><p id="model-detail">关键点来自训练模型，五项评分来自人工观察。</p></div><button id="refresh-health" class="secondary">刷新状态</button></section>
+  <div class="workspace">
+  <section class="card photo-card"><div class="card-heading"><span class="step">01</span><div><h2>照片与猫脸定位</h2><p>自动寻找正面猫脸，再预测 48 个关键点；可手工调整。</p></div></div>
+    <label class="file-picker" for="photo-file">选择猫咪照片 <input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp"></label>
+    <p id="photo-metadata" class="small">JPEG / PNG / WebP · 最大 8 MB</p>
+    <div id="photo-placeholder" class="placeholder"><span>⌑</span><strong>一张清晰的猫脸照片</strong><p>尽量保持自然光、正面拍摄、五官可见。</p></div>
+    <div id="photo-editor" hidden><div class="canvas-wrap"><canvas id="photo-canvas" aria-label="拖动框内移动猫脸框，拖动边缘或角点调整大小" role="img"></canvas></div>
+      <div id="face-candidates" class="button-row" aria-label="候选猫脸"></div><p id="bbox-summary" class="small">尚未框选猫脸</p>
+      <div class="button-row"><button id="whole-image" class="text-button">整张作为猫脸框</button><button id="clear-box" class="text-button">清除框选</button><button id="redetect" class="secondary">重新自动检测</button></div>
+      
+    </div>
+    <label class="consent"><input id="upload-consent" type="checkbox">同意将这张照片发送到本机服务进行定位。服务处理后不保存上传图片。</label>
+    <button id="analyze" class="primary" disabled>运行 48 点定位</button>
+    <div id="landmark-result" class="result-panel" hidden><strong>猫脸放大 · 48 点定位</strong><label for="region-select">查看区域</label><select id="region-select"><option value="all">整张猫脸 · 全部 48 点</option><option value="ear">耳部 · 10 点</option><option value="eye">眼部 · 16 点</option><option value="muzzle">口鼻与面颊 · 22 点</option></select><div class="toggle-row"><label><input type="checkbox" id="show-points" checked>显示关键点</label><label><input type="checkbox" id="show-labels">显示点编号</label></div><p class="small">🔵 耳部　🟡 眼部　🟢 口鼻与面颊（颜色只区分位置）</p><div class="face-comparison"><figure><canvas id="face-original" aria-label="猫脸原图放大"></canvas><figcaption>原图细节</figcaption></figure><figure><canvas id="face-detail" aria-label="猫脸关键点放大"></canvas><figcaption>预测点位 · 与原图对照</figcaption></figure></div><p id="box-source"></p><p>模型版本：<span id="model-version"></span></p><p>请检查点位是否贴合猫脸。定位误差会影响后续研究；关键点本身不代表疼痛。</p></div>
+    <p class="small note">自动框选适用于清晰正面猫脸；漏检或误检时请手工调整。侧脸、遮挡和短头形态可能影响定位。</p>
+  </section>
+  <section class="card"><h2>DeepSeek 图片观察</h2><p>将上方选中的照片发送给 DeepSeek 官方图片接口。输出为模型观察，未经临床验证。</p><label><input id="deepseek-consent" type="checkbox">同意将照片发送到 DeepSeek（可能产生 API 费用）</label><button id="deepseek-analyze" class="primary">使用 DeepSeek 分析照片</button><div class="button-row"><button id="deepseek-cancel" class="secondary" disabled>取消等待</button><button id="deepseek-export" class="secondary" disabled>导出识别结果</button></div><p class="small">取消等待不会撤回已发送的照片，也不保证停止服务商计费。</p><p id="deepseek-status" role="status"></p><pre id="deepseek-output" style="white-space:pre-wrap;font:inherit;overflow-wrap:anywhere"></pre></section>
+  <section class="card"><div class="card-heading"><span class="step">02</span><div><h2>人工五项观察</h2><p>可独立填写，无法观察的项目保留缺失。</p></div></div>
+    <div class="notice">自动疼痛评分：等待真实标注数据。当前结果由你填写的观察值汇总。</div>
+    <form id="score-form"><div class="identity-fields"><label for="cat-id">猫咪编号<input id="cat-id" required maxlength="100" placeholder="例如 cat-001" autocomplete="off"></label><label for="rater-id">观察者编号<input id="rater-id" required maxlength="100" placeholder="例如 rater-001" autocomplete="off"></label></div>
+      <p class="small">请由接受过 FGS 培训的观察者评分。0 表示特征未出现，1 表示中等或不确定，2 表示明显出现；遮挡或角度不足请选无法评分。头部位置需要结合头颈关系观察。</p>
+      <div id="score-fields"></div><button id="assess" class="primary" type="submit" disabled>汇总人工观察</button>
+    </form>
+    <div id="manual-result" class="result-panel" hidden><span class="small">人工观察归一化汇总</span><strong id="score-value" class="score"></strong><p id="score-denominator"></p><p id="score-message"></p></div>
+    <div class="button-row"><button id="save-record" class="secondary" disabled>保存本地记录</button><button id="export-record" class="secondary" disabled>导出 JSON 标注</button></div>
+    <p class="small note">导出包含模型点位和人工标签，适用于研究数据整理。正式训练前请复核点位、猫咪编号及标注者信息，并保留原图。</p>
+  </section>
+  </div>
+  <div id="feedback" class="feedback" role="status" aria-live="polite">请选择一张照片开始观察。</div>
+  <section class="card history"><div class="card-heading"><span class="step">03</span><div><h2>留下一次观察</h2><p id="history-count">0 条记录</p></div><button id="delete-history" class="text-button">清空观察记录</button></div><p id="history-empty" class="small">记录保存在当前浏览器中，不包含照片文件。</p><ul id="history-list"></ul></section>
+  <footer>PetMind 为健康观察提供辅助信息，不能替代兽医诊断。请结合行为、病史和兽医现场评估。</footer>
+</main><script src="observation.js"></script></body></html>

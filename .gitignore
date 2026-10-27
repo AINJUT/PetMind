@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+artifacts/
+.DS_Store
+.torch-cache/
+*.log
+
+.env
+.env.local

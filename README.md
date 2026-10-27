@@ -1,4 +1,64 @@
-# PetMind 交互原型
+> 当前最高优先级：猫脸自动检测 MVP（P0）。现有版本未达验收门槛，详见 [检测基线与验收计划](docs/mvp-face-detection-baseline.md)。
+
+> 2026-10-19 更新：已接入自动猫脸框选、区域放大对照和新版 48 点模型。默认使用 `artifacts/catflw/multiscale/best.pt`。见 [实测报告](docs/landmark-upgrade-2026-10-19.md)。
+
+# PetMind 本机训练与观察
+
+当前提供真实猫脸48点定位、人工FGS五项观察、标注导出，以及真实标签到位后的离线疼痛研究训练和推理。原始交互原型仍明确使用演示数据。
+
+## 启动真实观察
+
+本工作树已安装独立 ARM64 `.venv` 并完成关键点训练。在项目目录执行：
+
+```sh
+sh start-local.sh
+```
+
+打开 http://127.0.0.1:5174/observe 。上传照片，手动框选猫脸，确认本次本机处理后运行48点定位。人工观察可独立填写，保存浏览器记录或导出JSON。服务只绑定回环地址，不保存上传图片。照片数据不会发送到外部AI服务。
+
+`PETMIND_PORT=5180 sh start-local.sh` 可更换端口；`PETMIND_CHECKPOINT=/absolute/path/best.pt` 可指定可信本地关键点权重。模型文件没有找到或加载失败时，页面不会显示伪造预测。
+
+在另一台机器首次安装（Python 3.12 推荐）：
+
+```sh
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements-lock.txt
+```
+
+依赖安装与首次下载官方预训练权重需要网络，后续训练读取本机数据。当前数据源采用 [CatFLW CC BY-NC 4.0](https://github.com/martvelge/CatFLW) 非商业许可；本版本按学术研究用途实现。
+
+## 重新训练与研究流程
+
+```sh
+.venv/bin/python -m ml.cli audit --data '/Users/dhs/Documents/知识点总结/研究生课件/ai 工程/CatFLW dataset' --out artifacts/catflw
+TORCH_HOME="$PWD/.torch-cache" .venv/bin/python -m ml.cli train --manifest artifacts/catflw/manifest.json --out artifacts/catflw/run --solver ridge --device cpu --threads 4
+.venv/bin/python -m ml.cli evaluate --manifest artifacts/catflw/manifest.json --checkpoint artifacts/catflw/run/best.pt --split test
+```
+
+详见 [训练模块](ml/README.md)、[真实FGS标注与训练](research/README.md) 和 [本次训练报告](docs/training-report.md)。原图只读，所有产物在 `artifacts/`，权重 `artifacts/catflw/run/best.pt`。虚拟环境、数据和模型未纳入Git；复制代码到其他工作树时需要重新安装环境并复制可信权重或重训。
+
+CatFLW没有疼痛标签。当前网页的疼痛观察来自人工填写，缺失值不会填0：四项及以上可评分时按有效分母归一化，少于四项保留记录且不计算总分。自动疼痛状态为 `awaiting_labels`。
+
+积累真实受训标注者数据后，可运行：
+
+```sh
+.venv/bin/python -m research.pain_training --annotations exports/*.json --validate-only
+.venv/bin/python -m research.pain_training --annotations exports/*.json --out artifacts/pain-research
+.venv/bin/python -m research.predict --model artifacts/pain-research/pain_research.joblib --landmarks artifacts/prediction.json
+```
+
+研究模块按猫个体划分，保留多标注者分歧、屏蔽缺失项并比较平均分基线。至少10只猫是程序的探索性训练门槛，不能代替样本量估算或临床验证。疼痛权重不会自动接入网页；当前无真实疼痛训练权重。
+
+## 验证
+
+```sh
+.venv/bin/python -m pytest -q
+node --test tests/observation.test.js
+node --check observation.js
+git diff --check
+```
+
+## 原交互原型
 
 根据《AI猫咪疼痛健康观察助手 PRD V1.0》制作，原生 HTML/CSS/JavaScript，无需安装依赖。
 
