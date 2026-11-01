@@ -116,3 +116,51 @@ test('model pain records keep model provenance and never create human training a
  assert.equal(record.annotations,undefined);
  assert.throws(()=>makePainRecord(result,{name:'cat.jpg'},'other'));
 });
+
+test('saving the same API response twice keeps one record but retains new calls on the same image',()=>{
+ const {savePainHistory}=require('../observation.js');
+ const record={image:{sha256:'abc'},result:{request_id:'call-1'},created_at:'first'};
+ const other={image:{sha256:'abc'},result:{request_id:'call-2'}};
+ const rows=savePainHistory([record,other],{...record,created_at:'second'});
+ assert.equal(rows.length,2);
+ assert.equal(rows[0].created_at,'second');
+ assert.equal(rows[1].result.request_id,'call-2');
+ assert.equal(record.created_at,'first');
+ const unidentified={image:{sha256:'abc'},result:{analysis:'same'}};
+ assert.equal(savePainHistory([unidentified],unidentified).length,2);
+});
+
+test('history deletion removes only the selected occurrence and saving caps retention at 50',()=>{
+ const {removePainHistory,savePainHistory}=require('../observation.js');
+ const rows=[{id:1},{id:2},{id:3}];
+ assert.deepEqual(removePainHistory(rows,1),[{id:1},{id:3}]);
+ assert.deepEqual(rows,[{id:1},{id:2},{id:3}]);
+ assert.throws(()=>removePainHistory(rows,-1));
+ assert.throws(()=>removePainHistory(rows,3));
+ assert.equal(savePainHistory(Array.from({length:50},(_,id)=>({id})),{id:51}).length,50);
+});
+
+test('model history imports its own backup and vision exports without accepting manual labels',()=>{
+ const {importPainRecord}=require('../observation.js');
+ const result={schema_version:'petmind.pain.v1',source:'deepseek_api',image_sha256:'abc',analysis:'原文',clinical_validation:false,
+  pain_estimate:{source:'model_unvalidated',status:'unable',summary:'信息不足',
+  action_units:Object.fromEntries(['ear','eye','muzzle','whisker','head'].map(k=>[k,{score:null,evidence:'不可见',reason:'遮挡'}]))}};
+ const record=importPainRecord({schema_version:'petmind.vision.v1',filename:'cat.jpg',image_sha256:'abc',result});
+ assert.equal(record.image.sha256,'abc');
+ assert.deepEqual(importPainRecord(record),record);
+ assert.throws(()=>importPainRecord({...record,image:{name:'other.jpg',sha256:'other'}}));
+ assert.throws(()=>importPainRecord({schema_version:1,observations:[]}));
+});
+
+
+test('backup import rejects inconsistent totals and malformed observations',()=>{
+ const {importPainRecord}=require('../observation.js');
+ const pain={source:'model_unvalidated',status:'estimated',summary:'参考',scorable_count:5,total:5,max_score:10,ratio:0.5,
+  action_units:Object.fromEntries(['ear','eye','muzzle','whisker','head'].map(k=>[k,{score:1,evidence:'可见'}]))};
+ const backup={schema_version:'petmind.vision.v1',filename:'cat.jpg',image_sha256:'abc',result:{
+  schema_version:'petmind.pain.v1',source:'deepseek_api',image_sha256:'abc',analysis:'原文',clinical_validation:false,pain_estimate:pain}};
+ assert.equal(importPainRecord(backup).result.pain_estimate.total,5);
+ for(const change of [{ratio:0.9},{total:9},{scorable_count:4},{limitations:'bad'},{action_units:{}}]) {
+  assert.throws(()=>importPainRecord({...backup,result:{...backup.result,pain_estimate:{...pain,...change}}}));
+ }
+});

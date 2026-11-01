@@ -130,7 +130,40 @@
     return JSON.parse(JSON.stringify({schema_version:'petmind.pain_record.v1',created_at:new Date().toISOString(),
       image:{name:file.name,sha256:imageId},result}));
   }
-  const helpers = { makePainRecord, editFaceBox, hitFaceBox, makeVisionExport, landmarkRegion, normalizeDragBox, validateBox, buildAssessment, createRevisionGate, makeRecord, validateImageFile, makeExport };
+  function importPainRecord(data) {
+    const isRecord=data?.schema_version==='petmind.pain_record.v1';
+    if(!isRecord && data?.schema_version!=='petmind.vision.v1') throw new Error('请选择模型观察导出的 JSON 文件。');
+    const imageId=isRecord?data.image?.sha256:data.image_sha256;
+    const filename=isRecord?data.image?.name:data.filename;
+    if(typeof filename!=='string' || !filename.trim() || typeof imageId!=='string' || !imageId) throw new Error('缺少照片标识。');
+    const record=makePainRecord(data.result,{name:filename},imageId),pain=record.result.pain_estimate;
+    if(typeof pain.summary!=='string') throw new Error('缺少观察摘要。');
+    for(const [key] of ACTIONS) {
+      const unit=pain.action_units?.[key];
+      if(!unit || ![0,1,2,null].includes(unit.score) || typeof unit.evidence!=='string') throw new Error('评分或证据格式不正确。');
+    }
+    for(const key of ['unable_reasons','quality_issues','limitations']) {
+      if(pain[key]!==undefined && (!Array.isArray(pain[key]) || pain[key].some(v=>typeof v!=='string'))) throw new Error('观察限制格式不正确。');
+    }
+    const scores=ACTIONS.map(([key])=>pain.action_units[key].score).filter(v=>v!==null);
+    if(pain.status==='estimated' && (scores.length<4 || pain.scorable_count!==scores.length ||
+      pain.total!==scores.reduce((a,b)=>a+b,0) || pain.max_score!==scores.length*2 ||
+      pain.ratio!==pain.total/pain.max_score)) throw new Error('汇总分数与逐项评分不一致。');
+    const savedAt=isRecord?data.created_at:data.result.created_at;
+    if(typeof savedAt==='string' && Number.isFinite(Date.parse(savedAt))) record.created_at=savedAt;
+    return record;
+  }
+  function savePainHistory(records, record) {
+    const requestId = record.result?.request_id;
+    const remaining = requestId ? records.filter(row =>
+      row.result?.request_id !== requestId || row.image?.sha256 !== record.image?.sha256) : records;
+    return [record, ...remaining].slice(0, 50);
+  }
+  function removePainHistory(records, index) {
+    if (!Number.isInteger(index) || index < 0 || index >= records.length) throw new Error('记录已变更，请刷新后重试。');
+    return records.filter((_, i) => i !== index);
+  }
+  const helpers = { importPainRecord, savePainHistory, removePainHistory, makePainRecord, editFaceBox, hitFaceBox, makeVisionExport, landmarkRegion, normalizeDragBox, validateBox, buildAssessment, createRevisionGate, makeRecord, validateImageFile, makeExport };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof document === 'undefined') return;
 
@@ -516,7 +549,26 @@
           $('deepseek-status').textContent=`历史模型观察 · ${record.result.model} · 请求：${record.result.request_id || '未提供'} · 非新调用`;
           renderPain(record.result.pain_estimate);
         }catch(error){announce(error.message,true);}
-      });li.append(details,viewButton,exportButton);$('pain-history').append(li);
+      });
+      const deleteButton=document.createElement('button');
+      deleteButton.className='secondary';deleteButton.textContent='删除此记录';
+      deleteButton.addEventListener('click',()=>{
+        if(deleteButton.dataset.confirmed!=='yes') {
+          deleteButton.dataset.confirmed='yes';deleteButton.textContent='确认删除此记录';
+          cancelDelete.hidden=false;return;
+        }
+        try {
+          const current=painHistory();
+          const index=current.findIndex(row=>JSON.stringify(row)===JSON.stringify(record));
+          const remaining=removePainHistory(current,index);
+          localStorage.setItem(PAIN_STORE_KEY,JSON.stringify(remaining));
+          renderPainHistory(remaining);announce('已删除模型观察记录。');
+        } catch(error){announce(`未删除：${error.message}`,true);}
+      });
+      const cancelDelete=document.createElement('button');cancelDelete.className='secondary';
+      cancelDelete.textContent='取消删除';cancelDelete.hidden=true;
+      cancelDelete.addEventListener('click',()=>{deleteButton.dataset.confirmed='';deleteButton.textContent='删除此记录';cancelDelete.hidden=true;});
+      li.append(details,viewButton,exportButton,deleteButton,cancelDelete);$('pain-history').append(li);
     }
     if(!records.length)$('pain-history').textContent='暂无模型观察记录。';
   }
@@ -525,9 +577,20 @@
     catch{return [];}
   }
   $('pain-save').addEventListener('click',()=>{
-    try {const record=makePainRecord(visionResult,state.file,state.imageId);const records=[record,...painHistory()].slice(0,50);
+    try {const record=makePainRecord(visionResult,state.file,state.imageId);const records=savePainHistory(painHistory(),record);
       localStorage.setItem(PAIN_STORE_KEY,JSON.stringify(records));renderPainHistory(records);announce('模型观察已保存，未写入人工训练标签。');}
     catch(error){announce(`未保存：${error.message}，可改用导出。`,true);}
+  });
+  $('pain-import').addEventListener('change',async event=>{
+    const file=event.target.files?.[0];if(!file) return;
+    try {
+      if(file.size>2*1024*1024) throw new Error('备份文件不能超过2 MB。');
+      const record=importPainRecord(JSON.parse(await file.text()));
+      const records=savePainHistory(painHistory(),record);
+      localStorage.setItem(PAIN_STORE_KEY,JSON.stringify(records));renderPainHistory(records);
+      announce('模型观察已从备份恢复，未调用外部接口或写入人工标签。');
+    } catch(error){announce(`未导入：${error.message}`,true);}
+    finally{event.target.value='';}
   });
   renderPainHistory(painHistory());
 
