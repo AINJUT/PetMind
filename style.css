@@ -3,3 +3,5 @@
 @media(max-width:760px){.heading>.pill{display:none}.heading h1{font-size:21px}.hero .hero-copy{width:78%}.hero .hero-copy>.tiny{display:block;margin:12px 0 0!important}.hero-art{width:45%;right:-14px}.hero h2{font-size:23px}.hero p{max-width:190px}}
 
 .face-box-panel{margin-top:20px}.face-box-panel p{font-size:12px;line-height:1.8}#face-canvas{display:block;width:100%;height:auto;border-radius:12px;touch-action:none;cursor:crosshair;background:#f4f7ef}.btn:disabled{opacity:.5;cursor:not-allowed}.upload.has-photo{min-height:70px}
+
+.real-entry{position:fixed;right:24px;bottom:24px;z-index:20;background:#386851;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 3px 18px #1e352530;text-decoration:none;font-size:13px}

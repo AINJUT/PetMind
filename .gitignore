@@ -8,3 +8,8 @@ __pycache__/
 *.db
 backend/data/
 backend/petmind-test-media/
+*.pyc
+artifacts/
+.torch-cache/
+*.log
+.env.local
