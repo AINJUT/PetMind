@@ -1,0 +1,116 @@
+{
+  "candidate": "face_crop_loop80_group_power1_full_hinge_dedup_resnet18_finetuned_stages2_flip_light_groupstats_soft2.pt",
+  "candidate_sha256": "2caba66d1a76c39d73516ebf473badb3a0cdf43df6a3ad429944a314f9fe1116",
+  "detector_sha256": "a903016f0e40c20a851b00fdf0c1ea59dce8bc584b628be02e856401ff51b3ac",
+  "scope": "Previously examined illustrative examples using the same cached boxes",
+  "reports": [
+    {
+      "group": "hannover_figure",
+      "source": "https://doi.org/10.1038/s41598-023-35846-6",
+      "rows": [
+        {
+          "label": "no_pain",
+          "locked_prediction": "no_pain",
+          "hinge_prediction": "no_pain",
+          "logit": -0.9233392477035522
+        },
+        {
+          "label": "no_pain",
+          "locked_prediction": "no_pain",
+          "hinge_prediction": "no_pain",
+          "logit": -1.1188273429870605
+        },
+        {
+          "label": "no_pain",
+          "locked_prediction": "no_pain",
+          "hinge_prediction": "no_pain",
+          "logit": -0.703452467918396
+        },
+        {
+          "label": "pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.6711455583572388
+        },
+        {
+          "label": "pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.7682845592498779
+        },
+        {
+          "label": "pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.5555316209793091
+        }
+      ]
+    },
+    {
+      "group": "isfm_fig4",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10845386/figure/fig4-1098612X211066268/",
+      "rows": [
+        {
+          "label": "pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.9653434753417969
+        },
+        {
+          "label": "pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.8876739740371704
+        },
+        {
+          "label": "pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.5991159081459045
+        },
+        {
+          "label": "pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.22630953788757324
+        },
+        {
+          "label": "pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.5365147590637207
+        }
+      ]
+    },
+    {
+      "group": "isfm_fig5",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10845386/#fig5-1098612X211066268",
+      "rows": [
+        {
+          "label": "no_pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.8349381685256958
+        }
+      ]
+    },
+    {
+      "group": "isfm_fig3",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10845386/#fig3-1098612X211066268",
+      "rows": [
+        {
+          "label": "no_pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.28986072540283203
+        },
+        {
+          "label": "no_pain",
+          "locked_prediction": "pain",
+          "hinge_prediction": "pain",
+          "logit": 0.3108972907066345
+        }
+      ]
+    }
+  ]
+}

@@ -103,3 +103,7 @@ git diff --check
 - `index.html`、`app.js`、`api-client.js` 和 `face-box.js` 保留 dev 完整应用，通过 Docker/后台 API 运行。
 - `sh start-local.sh` 提供独立本地研究观察入口（5174），不替代 dev 的账户、猫咪档案与任务后台；两套记录尚未打通。
 - 本地 `/demo` 使用隔离的 `research-demo.html` / `research-demo.js`，继续明确标注预设数据，避免覆盖 dev 应用或混用后台结果。
+
+## 猫咪照片观察与微信小程序
+
+在项目根目录导入微信开发者工具。运行 `scripts/cat-preview` 启动本地网页和识别服务。通过 `PETMIND_VISION_PYTHON` 指定已安装视觉依赖的 Python。模型、训练和评估报告位于 `research/coco-v1/`。[照片观察说明](research/coco-v1/web/README.md)

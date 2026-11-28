@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+main_project=${PETMIND_MAIN_PROJECT:-$root}
+interpreter=${PETMIND_VISION_PYTHON:-$main_project/backend/.venv-vision/bin/python}
+export PYTHONPATH="$root/.local/cat-vision:$main_project${PYTHONPATH:+:$PYTHONPATH}"
+detector=ssd
+model="$root/research/coco-v1/face_crop_loop80_group_power1_full_dedup_resnet18_finetuned_stages2_flip_light_multiscale_groupstats_soft2.pt"
+
+for argument do
+    shift
+    case "$argument" in
+        --haar) detector=haar ;;
+        --help|-h)
+            printf '%s\n' '默认使用 SSD 猫脸检测和多尺度疼痛分类器。使用 --haar 选择 Haar 检测。'
+            set -- "$@" "$argument"
+            ;;
+        *) set -- "$@" "$argument" ;;
+    esac
+done
+
+if [ "$detector" = ssd ]; then
+    checkpoint="$root/research/coco-v1/weights/ssd-detector/selected-gated.pt"
+    set -- --detector-checkpoint "$checkpoint" --landmark-checkpoint "$root/research/coco-v1/weights/multiscale/best.pt" "$@"
+fi
+exec "$interpreter" "$root/research/coco-v1/preview_server.py" --model "$model" "$@"

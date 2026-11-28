@@ -1,0 +1,353 @@
+[
+  {
+    "image": "00000368_029.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000022_009.png",
+    "dhash_distance": 99,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000369_000.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000334_002.png",
+    "dhash_distance": 89,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000369_001.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000440_022.png",
+    "dhash_distance": 96,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000369_007.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "CAT_01_00000117_009.png",
+    "dhash_distance": 96,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000371_001.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000452_012.png",
+    "dhash_distance": 91,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000371_006.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000098_017.png",
+    "dhash_distance": 93,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000371_007.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000027_027.png",
+    "dhash_distance": 93,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000371_011.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000390_011.png",
+    "dhash_distance": 93,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000371_012.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000041_000.png",
+    "dhash_distance": 93,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000371_013.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000093_025.png",
+    "dhash_distance": 96,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000374_003.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "CAT_01_00000162_003.png",
+    "dhash_distance": 83,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000377_001.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000041_012.png",
+    "dhash_distance": 86,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000379_029.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000451_009.png",
+    "dhash_distance": 69,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000381_024.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000365_006.png",
+    "dhash_distance": 88,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000381_026.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000427_027.png",
+    "dhash_distance": 88,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000382_005.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000371_029.png",
+    "dhash_distance": 90,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000382_010.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000058_022.png",
+    "dhash_distance": 92,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000383_028.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000350_005.png",
+    "dhash_distance": 77,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000383_029.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000419_023.png",
+    "dhash_distance": 90,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000385_002.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000304_020.png",
+    "dhash_distance": 76,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000386_013.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000013_014.png",
+    "dhash_distance": 82,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000386_019.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "CAT_01_00000102_027.png",
+    "dhash_distance": 90,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000390_027.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000358_001.png",
+    "dhash_distance": 91,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000402_014.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "CAT_01_00000166_011.png",
+    "dhash_distance": 92,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "00000402_026.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000335_027.png",
+    "dhash_distance": 94,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000100_002.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000099_025.png",
+    "dhash_distance": 1,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000100_003.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000099_026.png",
+    "dhash_distance": 1,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000100_012.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000100_005.png",
+    "dhash_distance": 0,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000100_021.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000100_014.png",
+    "dhash_distance": 0,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000100_026.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000100_019.png",
+    "dhash_distance": 2,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000100_027.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000100_020.png",
+    "dhash_distance": 1,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000101_004.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000100_027.png",
+    "dhash_distance": 1,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000110_025.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000098_027.png",
+    "dhash_distance": 1,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000142_017.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "CAT_01_00000142_024.png",
+    "dhash_distance": 81,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000145_020.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000383_009.png",
+    "dhash_distance": 90,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000147_025.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000037_005.png",
+    "dhash_distance": 91,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000147_026.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000443_015.png",
+    "dhash_distance": 76,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000153_020.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000364_002.png",
+    "dhash_distance": 92,
+    "confirmed_pain_label": false
+  },
+  {
+    "image": "CAT_01_00000165_017.png",
+    "available": true,
+    "same_filename_family": true,
+    "exact_duplicate": false,
+    "nearest_coco_source": "00000311_014.png",
+    "dhash_distance": 89,
+    "confirmed_pain_label": false
+  }
+]

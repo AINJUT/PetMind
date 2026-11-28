@@ -1,0 +1,42 @@
+{
+  "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10845386/#fig5-1098612X211066268",
+  "image_sha256": "0de8491f3a60ef2222ee3cd3adc1159d465100e03fad2e29b8663c26204e783c",
+  "classifier_sha256": "95bb8ff6cf65a44a33499d4e9217114c856763c65b838e7f8a33ec94db4eed6d",
+  "label": "no_pain",
+  "note": "Manual head crops are diagnostic only; the face is partially obscured.",
+  "crops": [
+    {
+      "name": "original_detector",
+      "box": [
+        6,
+        74,
+        531,
+        414
+      ],
+      "logit": 0.80157071352005,
+      "prediction": "pain"
+    },
+    {
+      "name": "head_and_ear",
+      "box": [
+        323,
+        145,
+        534,
+        330
+      ],
+      "logit": 0.3799104690551758,
+      "prediction": "pain"
+    },
+    {
+      "name": "visible_head_tight",
+      "box": [
+        337,
+        166,
+        532,
+        320
+      ],
+      "logit": 0.3093568682670593,
+      "prediction": "pain"
+    }
+  ]
+}

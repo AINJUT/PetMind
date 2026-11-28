@@ -1,0 +1,24 @@
+.screen { padding: 32rpx; color: #263e35; }
+.card { padding: 38rpx 32rpx; background: #fff; border: 1rpx solid #dbe6dd; border-radius: 28rpx; }
+.title,.copy,.note,.caption,.question,.error,.footer { display: block; }
+.title { font-size: 44rpx; font-weight: 650; line-height: 1.35; }
+.copy { margin: 24rpx 0; font-size: 30rpx; line-height: 1.65; }
+.note,.caption,.footer { color: #50675b; font-size: 25rpx; line-height: 1.55; }
+.caption { margin-bottom: 12rpx; }
+.primary,.secondary,.choice { font-size: 29rpx; border-radius: 16rpx; line-height: 1.45; padding: 23rpx 16rpx; }
+.primary,.secondary { margin-top: 24rpx; width: 100% !important; }
+.primary,.selected { background: #275b46; color: #fff; }
+.secondary,.choice { background: #edf3ed; color: #244535; }
+.choice.selected { background: #275b46; color: #fff; }
+.question { margin-top: 34rpx; font-weight: 600; }
+.choices { margin: 18rpx 0; display: flex; gap: 10rpx; }
+.choice { flex: 1; margin: 0; font-size: 25rpx; padding: 18rpx 4rpx; }
+.visit { display: flex; justify-content: space-between; padding: 20rpx 0; font-size: 28rpx; }
+.visit text { color: #50675b; }
+.preview { position: relative; margin: 24rpx 0; overflow: hidden; border-radius: 14rpx; }
+.photo { display: block; width: 100%; }
+.face { position: absolute; box-sizing: border-box; border: 4rpx solid #e7fd61; }
+.face text { vertical-align: top; padding: 2rpx 9rpx; color: #172814; background: #e7fd61; font-weight: 700; }
+.face-summary { margin: 12rpx 0; font-size: 28rpx; }
+.error { margin-top: 22rpx; color: #943d30; }
+.footer { margin: 28rpx 10rpx; }

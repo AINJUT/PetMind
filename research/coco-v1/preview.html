@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PetMind 猫脸研究预览</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#f6f4ee;color:#202d28;font:16px/1.65 "Source Sans 3",system-ui,sans-serif}
+main {width:min(860px,100%);margin:auto;padding:clamp(24px,6vw,72px) 24px}
+h1 {font-size:clamp(27px,5vw,44px);line-height:1.2;margin:0}
+p {color:#4d6157}
+label {display:inline-block;border-radius:6px;background:#214b3c;color:white;padding:8px 18px;cursor:pointer}
+label:focus-within {outline:3px solid #a8541d}
+input {position:absolute;width:1px;height:1px;opacity:0}
+canvas {display:block;width:auto;height:auto;max-width:100%;max-height:64vh;background:#ddd}
+canvas[hidden] {display:none}
+ul {padding-inline-start:1.4em}
+</style>
+<main>
+<h1>猫脸研究预览</h1>
+<p>选择一张照片，查看自动定位的猫脸和观察结果。</p>
+<label>选择照片<input type="file" id="photo" accept="image/jpeg,image/png,image/webp"></label>
+<p id="status" role="status"></p>
+<canvas id="view" hidden aria-label="照片和编号猫脸框"></canvas>
+<ul id="faces"></ul>
+</main>
+<script>
+const photo = document.getElementById('photo');
+const statusLine = document.getElementById('status');
+const canvas = document.getElementById('view');
+const faces = document.getElementById('faces');
+let request = 0;
+photo.addEventListener('change', async () => {
+  const id = ++request, file = photo.files[0];
+  canvas.hidden = true;
+  faces.replaceChildren();
+  statusLine.textContent = '';
+  if (!file) return;
+  statusLine.textContent = '正在检测猫脸…';
+  try {
+    const response = await fetch('/research/predict', {method:'POST', body:file});
+    if (!response.ok) throw new Error('暂时无法分析这张照片，请重新选择。');
+    const result = await response.json();
+    const bitmap = await createImageBitmap(file, {imageOrientation:'from-image'});
+    if (id !== request) {bitmap.close();return;}
+    const [width, height] = result.image_size;
+    const ratio = Math.min(1, 1200 / width, 1000 / height);
+    canvas.width = Math.max(1, Math.round(width * ratio));
+    canvas.height = Math.max(1, Math.round(height * ratio));
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    ctx.lineWidth = 3;
+    ctx.font = 'bold 17px system-ui';
+    result.faces.forEach((face, index) => {
+      const [x,y,r,b] = face.box.map((v,i)=>v*(i%2 ? canvas.height/height : canvas.width/width));
+      const color = face.label === 'pain' ? '#ffb34e' : '#54f1ba';
+      ctx.strokeStyle = color;
+      ctx.strokeRect(x,y,r-x,b-y);
+      ctx.fillStyle = color;
+      ctx.fillRect(x,y,28,23);
+      ctx.fillStyle = '#14281e';
+      ctx.fillText(String(index+1), x+4,y+17);
+      const li = document.createElement('li');
+      const label = face.label === 'pain' ? '提示可能存在疼痛迹象' : '未发现明显疼痛迹象';
+      li.textContent = '猫脸 '+(index+1)+' · '+label;
+      faces.append(li);
+    });
+    canvas.hidden = false;
+    statusLine.textContent = result.faces.length ? '检出 '+result.faces.length+' 张猫脸。' : '未检测到猫脸，请换一张清晰的照片。';
+  } catch (error) {
+    if (id === request) statusLine.textContent = '暂时无法分析这张照片，请重新选择。';
+  }
+});
+</script>
+</html>

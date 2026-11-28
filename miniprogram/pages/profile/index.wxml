@@ -1,0 +1,7 @@
+<view class="screen"><view class="title">猫咪档案</view>
+<form class="card" bindsubmit="save"><label wx:for="{{fields}}" wx:key="key" class="field">{{item.label}}<input name="{{item.key}}" value="{{profile[item.key]}}" maxlength="100" type="{{item.key === 'weight' ? 'digit' : 'text'}}"/></label>
+<view class="field">出生日期<picker mode="date" value="{{profile.birth}}" bindchange="birth">{{profile.birth || '选择日期'}}</picker></view>
+<view class="field">性别<picker range="{{sexes}}" value="{{sexIndex}}" data-field="sex" bindchange="select">{{profile.sex || '未知'}}</picker></view>
+<view class="field">绝育状态<picker range="{{neuterOptions}}" value="{{neuterIndex}}" data-field="neutered" bindchange="select">{{profile.neutered || '未知'}}</picker></view>
+<button form-type="submit" class="primary">保存档案</button></form>
+<view class="card"><view>数据与隐私</view><view class="hint">照片会发送至识别服务进行分析。档案与已保存的观察记录保存在当前设备。</view><button bindtap="clear">删除全部本地数据</button></view></view>

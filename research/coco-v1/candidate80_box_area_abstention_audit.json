@@ -1,0 +1,30 @@
+{
+  "scope": "Retrospective diagnostic on referenced holdout; threshold motivated by an already known external error.",
+  "area_fraction_threshold": 0.7,
+  "baseline": {
+    "tn": 288,
+    "fn": 9,
+    "fp": 65,
+    "tp": 39,
+    "extra_pain": 4,
+    "extra_negative": 1
+  },
+  "rejected": {
+    "fn": 2,
+    "tn": 15,
+    "tp": 7,
+    "fp": 2
+  },
+  "remaining": {
+    "tn": 273,
+    "fn": 7,
+    "fp": 63,
+    "tp": 32,
+    "extra_pain": 4,
+    "extra_negative": 1
+  },
+  "gt_coverage": 0.9236453201970444,
+  "accuracy_on_answered_gt": 0.8133333333333334,
+  "baseline_gt_coverage": 0.9876847290640394,
+  "baseline_accuracy_on_answered_gt": 0.8154613466334164
+}

@@ -1,0 +1,78 @@
+{
+  "scope": "matched single-face quality-passing crops; community labels; historical holdout",
+  "weights_sha256": "9ca4740299f34f037ebe9e635be08a95d7d229b253ee7153c3f4f20f24e9bf41",
+  "boxes_sha256": "e8f7acd25db3546e3fbf6f4effd1b65e83eeb5a0f7f7e22b0f01dd7f90e67446",
+  "calibration_count": 344,
+  "calibration_pain": 43,
+  "evaluation_count": 395,
+  "evaluation_pain": 46,
+  "historical_abstention": [
+    {
+      "development_target_coverage": 1.0,
+      "threshold_absolute_margin": 0,
+      "historical_accepted": 395,
+      "historical_abstained_pain": 0,
+      "historical_abstained_no_pain": 0,
+      "historical_correct_pain": 40,
+      "historical_false_pain": 72
+    },
+    {
+      "development_target_coverage": 0.95,
+      "threshold_absolute_margin": 0.03320418298244476,
+      "historical_accepted": 374,
+      "historical_abstained_pain": 3,
+      "historical_abstained_no_pain": 18,
+      "historical_correct_pain": 37,
+      "historical_false_pain": 61
+    },
+    {
+      "development_target_coverage": 0.9,
+      "threshold_absolute_margin": 0.06796766072511673,
+      "historical_accepted": 356,
+      "historical_abstained_pain": 4,
+      "historical_abstained_no_pain": 35,
+      "historical_correct_pain": 36,
+      "historical_false_pain": 54
+    },
+    {
+      "development_target_coverage": 0.8,
+      "threshold_absolute_margin": 0.11937608569860458,
+      "historical_accepted": 329,
+      "historical_abstained_pain": 4,
+      "historical_abstained_no_pain": 62,
+      "historical_correct_pain": 36,
+      "historical_false_pain": 44
+    }
+  ],
+  "historical_uncertain_negative": [
+    {
+      "development_fraction_of_negative_predictions": 0.05,
+      "negative_margin_threshold": 0.062238216400146484,
+      "historical_uncertain_pain": 0,
+      "historical_uncertain_no_pain": 13,
+      "historical_pain_classified_no_pain": 6,
+      "historical_pain_alerts_preserved": 40
+    },
+    {
+      "development_fraction_of_negative_predictions": 0.1,
+      "negative_margin_threshold": 0.09289463609457016,
+      "historical_uncertain_pain": 0,
+      "historical_uncertain_no_pain": 27,
+      "historical_pain_classified_no_pain": 6,
+      "historical_pain_alerts_preserved": 40
+    },
+    {
+      "development_fraction_of_negative_predictions": 0.2,
+      "negative_margin_threshold": 0.21024663746356964,
+      "historical_uncertain_pain": 2,
+      "historical_uncertain_no_pain": 75,
+      "historical_pain_classified_no_pain": 4,
+      "historical_pain_alerts_preserved": 40
+    }
+  ],
+  "historical_brier": {
+    "logistic": 0.07239044457674026,
+    "validation_prevalence": 0.10296677052974701,
+    "raw_sigmoid": 0.19629289209842682
+  }
+}

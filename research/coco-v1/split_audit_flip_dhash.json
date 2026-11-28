@@ -1,0 +1,17 @@
+{
+  "fit_vs_validation": {
+    "left_images": 1278,
+    "right_images": 348,
+    "matches": []
+  },
+  "fit_vs_holdout": {
+    "left_images": 1278,
+    "right_images": 405,
+    "matches": []
+  },
+  "validation_vs_holdout": {
+    "left_images": 348,
+    "right_images": 405,
+    "matches": []
+  }
+}

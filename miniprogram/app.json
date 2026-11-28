@@ -1,0 +1,9 @@
+{
+  "pages": ["pages/observe/index", "pages/history/index", "pages/profile/index"],
+  "window": {"navigationBarTitleText":"PetMind · 猫咪观察","navigationBarBackgroundColor":"#f5f8f4"},
+  "tabBar": {"selectedColor":"#386851","list":[
+    {"pagePath":"pages/observe/index","text":"观察"},
+    {"pagePath":"pages/history/index","text":"记录"},
+    {"pagePath":"pages/profile/index","text":"档案"}
+  ]}
+}

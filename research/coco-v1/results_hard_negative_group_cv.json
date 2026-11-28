@@ -1,0 +1,110 @@
+{
+  "backbone": "ImageNet ResNet-18 frozen",
+  "ridge_penalty": 0.1,
+  "hard_negative_weight": 2,
+  "threshold": 0,
+  "scope": "deduplicated fitting groups only; ground truth denominators include localization misses; extra unmatched detections excluded",
+  "folds": [
+    {
+      "fold": 1,
+      "groups": 44,
+      "pain": 29,
+      "no_pain": 224,
+      "weighted_training_negatives": 147,
+      "control": {
+        "tp": 15,
+        "tn": 179,
+        "matched_fp": 39
+      },
+      "weighted": {
+        "tp": 15,
+        "tn": 180,
+        "matched_fp": 38
+      }
+    },
+    {
+      "fold": 2,
+      "groups": 43,
+      "pain": 30,
+      "no_pain": 221,
+      "weighted_training_negatives": 139,
+      "control": {
+        "tp": 14,
+        "tn": 177,
+        "matched_fp": 38
+      },
+      "weighted": {
+        "tp": 12,
+        "tn": 182,
+        "matched_fp": 33
+      }
+    },
+    {
+      "fold": 3,
+      "groups": 43,
+      "pain": 39,
+      "no_pain": 230,
+      "weighted_training_negatives": 141,
+      "control": {
+        "tp": 19,
+        "tn": 186,
+        "matched_fp": 40
+      },
+      "weighted": {
+        "tp": 18,
+        "tn": 184,
+        "matched_fp": 42
+      }
+    },
+    {
+      "fold": 4,
+      "groups": 43,
+      "pain": 32,
+      "no_pain": 227,
+      "weighted_training_negatives": 150,
+      "control": {
+        "tp": 19,
+        "tn": 187,
+        "matched_fp": 33
+      },
+      "weighted": {
+        "tp": 18,
+        "tn": 189,
+        "matched_fp": 31
+      }
+    },
+    {
+      "fold": 5,
+      "groups": 43,
+      "pain": 36,
+      "no_pain": 224,
+      "weighted_training_negatives": 138,
+      "control": {
+        "tp": 15,
+        "tn": 183,
+        "matched_fp": 39
+      },
+      "weighted": {
+        "tp": 16,
+        "tn": 184,
+        "matched_fp": 38
+      }
+    }
+  ],
+  "summary": {
+    "control": {
+      "pain_recall": 0.4939759036144578,
+      "no_pain_recall": 0.8099467140319716,
+      "balanced": 0.6519613088232147,
+      "missed_pain": 84,
+      "matched_fp": 189
+    },
+    "weighted": {
+      "pain_recall": 0.4759036144578313,
+      "no_pain_recall": 0.8161634103019538,
+      "balanced": 0.6460335123798926,
+      "missed_pain": 87,
+      "matched_fp": 182
+    }
+  }
+}

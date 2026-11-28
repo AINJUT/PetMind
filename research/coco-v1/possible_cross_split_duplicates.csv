@@ -1,0 +1,2 @@
+training_image,holdout_image,dhash_distance
+valid/00000301_018_png.rf.afeea394577220ee8110083e86afbe7a.jpg,train/00000398_025_png.rf.92defbbd622bf6e3aac9ec2b2fd5cafe.jpg,3

@@ -1,0 +1,9 @@
+page { background:#f5f8f4; color:#20362b; font-family:sans-serif }
+.screen { padding:40rpx 32rpx 80rpx }
+.title { font-weight:700; font-size:46rpx; margin:24rpx 0 }
+.card { background:white; border-radius:24rpx; padding:32rpx; margin:24rpx 0 }
+.hint { color:#52665a; line-height:1.65; font-size:28rpx }
+.field { display:block; margin:24rpx 0; font-size:28rpx }
+.field input, .field picker { padding:18rpx; margin-top:8rpx; background:#f4f7f4; border-radius:12rpx }
+button { margin:16rpx 0; font-size:30rpx }
+.primary { background:#386851; color:white }

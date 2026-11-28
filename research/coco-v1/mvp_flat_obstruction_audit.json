@@ -1,0 +1,30 @@
+{
+  "scope": "adjacent almost-uniform RGB blocks, flat obstruction only; no general occlusion labels",
+  "historical_single_face": {
+    "single_face": 397,
+    "flagged": 0
+  },
+  "controlled": {
+    "left_half": {
+      "flat_cells": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "flagged": true
+    },
+    "original": {
+      "flat_cells": [],
+      "flagged": false
+    }
+  }
+}

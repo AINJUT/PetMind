@@ -1,0 +1,50 @@
+{
+  "pain_images": 166,
+  "no_pain_images": 1114,
+  "threshold": 12,
+  "training_only": true,
+  "pairs": [
+    {
+      "pain_image": "train/CAT_01_00000146_018_png.rf.90ea8125a653949679a000997c7c7016.jpg",
+      "no_pain_image": "train/CAT_01_00000146_018_png.rf.90ea8125a653949679a000997c7c7016.jpg",
+      "dhash_distance": 0,
+      "same_image": true,
+      "coco_boxes": {
+        "pain": [
+          241.5,
+          35.5,
+          189,
+          187
+        ],
+        "no_pain": [
+          109,
+          78.5,
+          124,
+          85
+        ]
+      },
+      "box_iou": 0.0
+    },
+    {
+      "pain_image": "train/CAT_01_00000146_019_png.rf.d9d190f68f0e0a147333ce0015a3c002.jpg",
+      "no_pain_image": "train/CAT_01_00000146_019_png.rf.d9d190f68f0e0a147333ce0015a3c002.jpg",
+      "dhash_distance": 0,
+      "same_image": true,
+      "coco_boxes": {
+        "pain": [
+          389,
+          95.5,
+          111,
+          104
+        ],
+        "no_pain": [
+          33.5,
+          70,
+          105,
+          113
+        ]
+      },
+      "box_iou": 0.0
+    }
+  ]
+}

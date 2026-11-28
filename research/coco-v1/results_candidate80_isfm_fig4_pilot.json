@@ -1,0 +1,93 @@
+{
+  "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10845386/figure/fig4-1098612X211066268/",
+  "pdf_sha256": "b6fe36726036d7768e6db38f1ba29748bee75807cbd262edff97b92638c89c43",
+  "classifier_sha256": "95bb8ff6cf65a44a33499d4e9217114c856763c65b838e7f8a33ec94db4eed6d",
+  "detector_sha256": "a903016f0e40c20a851b00fdf0c1ea59dce8bc584b628be02e856401ff51b3ac",
+  "rows": [
+    {
+      "pdf_image": "Im20.jpg",
+      "sha256": "78904e673785419fd1adec8222de4d32d0aaea48ba878dcc11b77e072d9666a5",
+      "label": "pain",
+      "boxes": [
+        [
+          3,
+          55,
+          397,
+          435
+        ]
+      ],
+      "logits": [
+        0.994364321231842
+      ],
+      "prediction": "pain"
+    },
+    {
+      "pdf_image": "Im21.jpg",
+      "sha256": "430f742309c6c39fa30e6b27d6dc02d1f97c77b53096c0c385413697c97d1563",
+      "label": "pain",
+      "boxes": [
+        [
+          19,
+          13,
+          758,
+          526
+        ]
+      ],
+      "logits": [
+        0.9017507433891296
+      ],
+      "prediction": "pain"
+    },
+    {
+      "pdf_image": "Im22.jpg",
+      "sha256": "1b232d31c08e59bb37761e58482cf1e205af8c4f9803d4a469f127559b579c4e",
+      "label": "pain",
+      "boxes": [
+        [
+          17,
+          4,
+          297,
+          289
+        ]
+      ],
+      "logits": [
+        0.6321398615837097
+      ],
+      "prediction": "pain"
+    },
+    {
+      "pdf_image": "Im23.jpg",
+      "sha256": "fb706b21759db93c3732a0448958acf141e77eb41ba4c49cf58c9f88ba1b04d6",
+      "label": "pain",
+      "boxes": [
+        [
+          120,
+          13,
+          694,
+          502
+        ]
+      ],
+      "logits": [
+        0.23639070987701416
+      ],
+      "prediction": "pain"
+    },
+    {
+      "pdf_image": "Im24.jpg",
+      "sha256": "7d78ad65a64d4c6c34463bf00b2f344d4b190e331b2ceaa0651ac4d21126aecd",
+      "label": "pain",
+      "boxes": [
+        [
+          121,
+          27,
+          468,
+          377
+        ]
+      ],
+      "logits": [
+        0.5763448476791382
+      ],
+      "prediction": "pain"
+    }
+  ]
+}

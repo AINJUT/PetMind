@@ -1,0 +1,45 @@
+{
+  "scope": "Same historical holdout and fixed detector boxes; JPEG applied to whole images before cropping.",
+  "ground_truth": {
+    "no_pain": 357,
+    "pain": 49
+  },
+  "models": {
+    "locked": {
+      "original": {
+        "correct": {
+          "no_pain": 288,
+          "pain": 39
+        },
+        "balanced": 0.8013205282112845,
+        "accuracy": 0.8054187192118226
+      },
+      "jpeg40": {
+        "correct": {
+          "no_pain": 296,
+          "pain": 40
+        },
+        "balanced": 0.8227290916366548,
+        "accuracy": 0.8275862068965517
+      }
+    },
+    "multiscale": {
+      "original": {
+        "correct": {
+          "no_pain": 281,
+          "pain": 41
+        },
+        "balanced": 0.8119247699079633,
+        "accuracy": 0.7931034482758621
+      },
+      "jpeg40": {
+        "correct": {
+          "no_pain": 290,
+          "pain": 38
+        },
+        "balanced": 0.7939175670268107,
+        "accuracy": 0.8078817733990148
+      }
+    }
+  }
+}

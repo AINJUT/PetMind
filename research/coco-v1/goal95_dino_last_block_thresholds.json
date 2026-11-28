@@ -1,0 +1,14 @@
+{
+  "total": 351,
+  "pain": 43,
+  "max_accuracy": {
+    "correct": 306,
+    "pain_correct": 4,
+    "threshold": 2.9763779640197754
+  },
+  "at_least_34_pain_correct": {
+    "correct": 284,
+    "pain_correct": 34,
+    "threshold": -1.1920928955078125e-07
+  }
+}

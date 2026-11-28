@@ -1,0 +1,18 @@
+{
+  "candidate": "face_crop_loop80_group_power1_full_dedup_resnet18_finetuned_stages2_flip_light_groupstats_soft2.pt",
+  "classifier_sha256": "95bb8ff6cf65a44a33499d4e9217114c856763c65b838e7f8a33ec94db4eed6d",
+  "classifier_logit_threshold": 0,
+  "crop_transform": "crop_transform()",
+  "evaluation": "results_loop80_dedup_resnet18_stages2_light_power1_flip.json",
+  "detector_checkpoint": "/Users/dhs/.codex/worktrees/3f0f/PetMind/artifacts/catflw/ssd-detector/selected-gated.pt",
+  "detector_sha256": "a903016f0e40c20a851b00fdf0c1ea59dce8bc584b628be02e856401ff51b3ac",
+  "detector_source_sha256": "979416934dc2339217f557c8f7a86ce834aec5b3d3fc6f41f1f3395b38a0a780",
+  "detector_version": "catface-ssd-20261027T075632Z-verified",
+  "detector_threshold": 0.4,
+  "verifier_threshold": 0.03,
+  "holdout_sha256": "d2c0529e38e177570176e857049c6299b52004f45b50b942f291323b2262e4a6",
+  "cached_boxes_sha256": "e8f7acd25db3546e3fbf6f4effd1b65e83eeb5a0f7f7e22b0f01dd7f90e67446",
+  "raw_images": 405,
+  "exact_box_matches": 405,
+  "mismatches": []
+}

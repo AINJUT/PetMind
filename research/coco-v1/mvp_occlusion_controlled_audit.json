@@ -1,0 +1,43 @@
+{
+  "scope": "One fixed photograph with synthetic rectangular overlays. Does not measure real-world occlusion performance.",
+  "cases": {
+    "center_band": {
+      "status": "no_face_detected",
+      "faces": []
+    },
+    "left_half": {
+      "status": "classified",
+      "faces": [
+        {
+          "box": [
+            128,
+            1,
+            463,
+            350
+          ],
+          "label": "pain",
+          "margin": 0.27000534534454346
+        }
+      ]
+    },
+    "lower_half": {
+      "status": "no_face_detected",
+      "faces": []
+    },
+    "original": {
+      "status": "classified",
+      "faces": [
+        {
+          "box": [
+            6,
+            12,
+            480,
+            361
+          ],
+          "label": "pain",
+          "margin": 0.41786810755729675
+        }
+      ]
+    }
+  }
+}

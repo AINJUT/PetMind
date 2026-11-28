@@ -1,0 +1,35 @@
+[
+  {
+    "image": "train/00000008_002_png.rf.a053e31808dd622a9510e86247c21fea.jpg",
+    "box": [
+      18,
+      6,
+      334,
+      306
+    ],
+    "label": "uncertain",
+    "note": "Recumbent with eyes closed and lower face obscured by bedding."
+  },
+  {
+    "image": "train/00000321_012_png.rf.e7e8eb0fd98742327314f6f99f841125.jpg",
+    "box": [
+      485,
+      412,
+      799,
+      690
+    ],
+    "label": "uncertain",
+    "note": "Sideways recumbent with eyes closed; the still image cannot distinguish resting from squinting."
+  },
+  {
+    "image": "train/CAT_01_00000163_022_png.rf.ae458772e8cc13c92b22d89ca3a5a75c.jpg",
+    "box": [
+      17,
+      28,
+      786,
+      717
+    ],
+    "label": "uncertain",
+    "note": "Sideways recumbent against bedding; portions of the face are obscured."
+  }
+]

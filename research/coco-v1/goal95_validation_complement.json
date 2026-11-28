@@ -1,0 +1,16 @@
+{
+  "models": [
+    "face_crop_loop80_group_power1_full_acc85_dedup_dino_resnet50_multiscale_groupstats_soft2.pt",
+    "face_crop_loop80_group_power1_full_acc85_dedup_resnet18_finetuned_stages2_flip_light_multiscale_groupstats_soft2.pt",
+    "face_crop_loop80_group_power1_full_maxaccuracy_dedup_convnext_tiny_multiscale_groupstats_soft2.pt"
+  ],
+  "total": 351,
+  "matched": 347,
+  "pain": 43,
+  "correct_if_perfect_selector_at_existing_thresholds": 333,
+  "all_wrong_pain": 13,
+  "all_wrong_no_pain": 1,
+  "blend_correct": 302,
+  "blend_pain_correct": 11,
+  "threshold_for_95_percent": 334
+}

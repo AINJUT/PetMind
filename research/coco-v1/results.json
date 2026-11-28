@@ -1,0 +1,12 @@
+{
+  "train_boxes": 1652,
+  "test_boxes": 406,
+  "train_groups": 271,
+  "test_groups": 68,
+  "train_pain": 211,
+  "tp": 31,
+  "fp": 60,
+  "tn": 297,
+  "fn": 18,
+  "excluded": {}
+}

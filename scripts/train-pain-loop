@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    printf '%s\n' 'Usage: scripts/train-pain-loop COCO_DATASET_DIRECTORY' >&2
+    exit 2
+fi
+dataset=$(CDPATH= cd -- "$1" && pwd)
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+project=${PETMIND_MAIN_PROJECT:-/Users/dhs/Documents/app/PetMind}
+python=${PETMIND_VISION_PYTHON:-$project/backend/.venv-vision/bin/python}
+export PYTHONPATH="$project/backend${PYTHONPATH:+:$PYTHONPATH}"
+cd "$root/research/coco-v1"
+
+backbone="$project/backend/data/torch-cache/hub/checkpoints/mobilenet_v3_small-047dcff4.pth"
+landmarks="$project/backend/data/catflw-crop-v4-final/catflw_landmarks.pt"
+"$python" loop80.py "$dataset" --pretrained "$backbone" --landmarks "$landmarks"
+"$python" loop80.py "$dataset" --spatial --landmarks "$landmarks"
+winner=$("$python" - <<'PY'
+import json
+from pathlib import Path
+
+variants = ('dual_landmarks', 'spatial_landmarks')
+def score(name):
+    report = Path(f'loop80_{name}_validation.json')
+    return json.loads(report.read_text())['best']['validation_balanced_accuracy']
+
+print(max(variants, key=score))
+PY
+)
+"$python" evaluate_auto.py "$dataset" --boxes ssd_boxes.json \
+    --candidate "face_crop_loop80_$winner.pt" --output results_loop80_combined.json

@@ -1,0 +1,69 @@
+{
+  "scope": "Selected visual-review examples; no independent pose/visibility or pain ground truth",
+  "cases": [
+    {
+      "review_id": 2,
+      "file": "00000029_003.png",
+      "visual_pose": "roughly_frontal",
+      "status": "classified",
+      "detected_faces": 1,
+      "quality_issues": []
+    },
+    {
+      "review_id": 4,
+      "file": "00000423_006.png",
+      "visual_pose": "roughly_frontal",
+      "status": "classified",
+      "detected_faces": 1,
+      "quality_issues": []
+    },
+    {
+      "review_id": 10,
+      "file": "00000336_003.png",
+      "visual_pose": "oblique",
+      "status": "classified",
+      "detected_faces": 1,
+      "quality_issues": []
+    },
+    {
+      "review_id": 13,
+      "file": "CAT_01_00000175_014.png",
+      "visual_pose": "tilted_or_rotated",
+      "status": "classified",
+      "detected_faces": 1,
+      "quality_issues": []
+    },
+    {
+      "review_id": 16,
+      "file": "00000059_002.png",
+      "visual_pose": "uncertain",
+      "status": "no_face_detected",
+      "detected_faces": 0,
+      "quality_issues": []
+    },
+    {
+      "review_id": 20,
+      "file": "00000339_022.png",
+      "visual_pose": "oblique",
+      "status": "classified",
+      "detected_faces": 1,
+      "quality_issues": []
+    },
+    {
+      "review_id": 22,
+      "file": "00000073_004.png",
+      "visual_pose": "tilted_or_rotated",
+      "status": "classified",
+      "detected_faces": 1,
+      "quality_issues": []
+    },
+    {
+      "review_id": 23,
+      "file": "00000006_006.png",
+      "visual_pose": "tilted_or_rotated",
+      "status": "classified",
+      "detected_faces": 1,
+      "quality_issues": []
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PetMind 猫脸标签复核</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;color:#15302a;background:#f3f5f0;margin:0}
+main{max-width:960px;margin:auto;padding:2rem} img{width:100%;max-height:440px;object-fit:contain;background:#e5eae3}
+section{display:grid;grid-template-columns:1fr 1fr;gap:1rem} figure{margin:0}
+button{font:inherit;padding:.45rem .7rem;margin:.35rem .35rem .35rem 0;cursor:pointer}
+textarea{width:100%;min-height:4rem;box-sizing:border-box} @media(max-width:600px){section{grid-template-columns:1fr}}
+</style>
+<main>
+<h1>猫脸标签复核</h1>
+<p id="progress" aria-live="polite"></p>
+<section><figure><img id="photo" alt="整张照片"><figcaption>整张照片</figcaption></figure>
+<figure><img id="crop" alt="待复核猫脸"><figcaption>待复核猫脸</figcaption></figure></section>
+<label for="notes">复核依据</label><textarea id="notes"></textarea>
+<div id="labels">
+<button data-label="pain">疼痛</button><button data-label="no_pain">无痛</button><button data-label="uncertain">无法判断</button>
+</div>
+<button id="prev">上一张</button><button id="next">下一张</button><button id="export">导出已保存结果</button>
+</main>
+<script>
+const rows = __REVIEW_ROWS__;
+const get = id => document.getElementById(id);
+const key = 'petmind-label-review-v1';
+let answers = {};
+try { answers = JSON.parse(localStorage.getItem(key) || '{}'); } catch {}
+let index = 0;
+const itemId = row => JSON.stringify([row.image,row.box]);
+function render() {
+  const row = rows[index];
+  const saved = answers[itemId(row)];
+  get('photo').src = row.photo;
+  get('crop').src = row.crop;
+  get('notes').value = saved?.notes || '';
+  get('progress').textContent = `第 ${index+1}/${rows.length} 张 · 当前已选 ${({pain:'疼痛',no_pain:'无痛',uncertain:'无法判断'})[saved?.label] || '未复核'}`;
+  get('prev').disabled = index === 0;
+  get('next').disabled = index === rows.length-1;
+}
+get('labels').onclick = event => {
+  const label = event.target.dataset.label;
+  if (!label) return;
+  answers[itemId(rows[index])] = {label,notes:get('notes').value};
+  try { localStorage.setItem(key, JSON.stringify(answers)); } catch {}
+  render();
+};
+get('prev').onclick = () => { index--; render(); };
+get('next').onclick = () => { index++; render(); };
+get('export').onclick = () => {
+  const output = rows.flatMap(({image,box}) => {
+    const answer = answers[itemId({image,box})];
+    return answer ? [{image,box,...answer}] : [];
+  });
+  const url = URL.createObjectURL(new Blob([JSON.stringify(output,null,2)], {type:'application/json'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'petmind-label-review.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+};
+render();
+</script>
+</html>

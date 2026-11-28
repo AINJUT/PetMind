@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+    echo '用法: scripts/dev-loop "本次开发目标和验收条件"' >&2
+    exit 2
+fi
+if [ -n "${PETMIND_CODEX_MODEL:-}" ]; then
+    set -- "$1" --model "$PETMIND_CODEX_MODEL"
+fi
+goal=$1
+shift
+project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+{
+    cat <<'PROMPT'
+你负责 PetMind 的一次多 agent 开发循环，目标见末尾。先核实工作树、已有改动、实际代码入口和基线。用户授权为本次目标分派子 agent。
+1. 为本次目标定义可执行的验收检查。分派实现 agent 和独立验证 agent；若有第二个独立改动，可再分派一个实现 agent。给写入者分配不同文件。验证者先读代码和准备检查，待实现完成后验证实际产物。
+2. 主 agent 整合改动并复核结果。若检查失败，依据具体失败原因修复，再让验证者复测。最多进行三轮修复；达标即结束，仍失败则报告尚存问题。缺少真实数据时准确报告，不用测试夹具代替真实验收。
+3. 训练相关改动保留基线和分组划分，只用训练侧验证集选模型。当前 COCO 基线可用 python3 research/coco-v1/verify_rounds.py 复算。涉及权重或预测行为时还需使用实际图片重放。其他任务采用对应模块的正常入口和回归检查。
+4. 报告可核查的文件、执行的检查、结果及未验证部分。任务限于下面的目标；提交、发布、定时运行需用户另外指定。
+本次目标：
+PROMPT
+    printf '%s\n' "$goal"
+} | codex exec --enable multi_agent --sandbox workspace-write -C "$project_root" "$@" -

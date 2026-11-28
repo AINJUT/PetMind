@@ -1,0 +1,6 @@
+<view class="screen"><view class="title">观察记录</view>
+<view class="card"><picker range="{{ranges}}" value="{{rangeIndex}}" bindchange="setRange">最近 {{range}} 天 ▾</picker>
+<view wx:for="{{counts}}" wx:key="label">{{item.label}} · {{item.count}} 次</view></view>
+<picker range="{{filters}}" value="{{filter}}" bindchange="setFilter">{{filters[filter]}} ▾</picker>
+<view wx:if="{{!rows.length}}" class="card hint">还没有符合条件的观察记录</view>
+<view class="card" wx:for="{{rows}}" wx:key="id"><view class="hint">{{item.time}}</view><view>{{item.label}}</view><view>{{item.summary}}</view><view class="hint">{{item.detail}}</view><view wx:if="{{item.feedback}}">观察反馈 · {{item.feedback}}</view><view wx:if="{{item.visit}}">是否就医 · {{item.visit}}</view><button size="mini" data-id="{{item.id}}" bindtap="remove">删除</button></view></view>

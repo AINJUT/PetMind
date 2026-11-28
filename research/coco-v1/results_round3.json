@@ -1,0 +1,13 @@
+{
+  "fit": 1301,
+  "validation": 351,
+  "holdout": 406,
+  "selected_epoch": 7,
+  "threshold": 0.192457377910614,
+  "val_precision": 0.45901639344262296,
+  "val_recall": 0.6511627906976745,
+  "tp": 30,
+  "fp": 51,
+  "tn": 306,
+  "fn": 19
+}

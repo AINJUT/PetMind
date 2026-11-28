@@ -1,0 +1,13 @@
+{
+  "train_boxes": 1301,
+  "matched_train": 1275,
+  "matched_train_pain": 167,
+  "val_boxes": 351,
+  "matched_val": 347,
+  "matched_val_pain": 43,
+  "val_matched_precision": 0.4057971014492754,
+  "val_matched_recall": 0.6511627906976745,
+  "strength": 2000,
+  "threshold": -0.10099458808273505,
+  "detector_boxes_sha256": "e8f7acd25db3546e3fbf6f4effd1b65e83eeb5a0f7f7e22b0f01dd7f90e67446"
+}

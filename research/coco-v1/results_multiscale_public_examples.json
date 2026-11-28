@@ -1,0 +1,119 @@
+{
+  "candidate": "face_crop_loop80_group_power1_full_dedup_resnet18_finetuned_stages2_flip_light_multiscale_groupstats_soft2.pt",
+  "sha256": "9ca4740299f34f037ebe9e635be08a95d7d229b253ee7153c3f4f20f24e9bf41",
+  "scope": "Previously evaluated publication illustrations; same cached detector boxes used for both classifiers",
+  "rows": [
+    {
+      "source": "hannover_figure",
+      "image": 1,
+      "label": "no_pain",
+      "locked": "no_pain",
+      "candidate": "no_pain",
+      "logit": -0.35121601819992065
+    },
+    {
+      "source": "hannover_figure",
+      "image": 2,
+      "label": "no_pain",
+      "locked": "no_pain",
+      "candidate": "no_pain",
+      "logit": -0.5659725069999695
+    },
+    {
+      "source": "hannover_figure",
+      "image": 3,
+      "label": "no_pain",
+      "locked": "no_pain",
+      "candidate": "no_pain",
+      "logit": -0.6484919190406799
+    },
+    {
+      "source": "hannover_figure",
+      "image": 4,
+      "label": "pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.464494526386261
+    },
+    {
+      "source": "hannover_figure",
+      "image": 5,
+      "label": "pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.6224836111068726
+    },
+    {
+      "source": "hannover_figure",
+      "image": 6,
+      "label": "pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.40899890661239624
+    },
+    {
+      "source": "isfm_fig4",
+      "image": "Im20.jpg",
+      "label": "pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.614333987236023
+    },
+    {
+      "source": "isfm_fig4",
+      "image": "Im21.jpg",
+      "label": "pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.4802709221839905
+    },
+    {
+      "source": "isfm_fig4",
+      "image": "Im22.jpg",
+      "label": "pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.4846060276031494
+    },
+    {
+      "source": "isfm_fig4",
+      "image": "Im23.jpg",
+      "label": "pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.1826842874288559
+    },
+    {
+      "source": "isfm_fig4",
+      "image": "Im24.jpg",
+      "label": "pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.4335939288139343
+    },
+    {
+      "source": "isfm_fig5",
+      "image": "petmind-isfm-fig5.jpg",
+      "label": "no_pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.42123764753341675
+    },
+    {
+      "source": "isfm_fig3",
+      "image": "Im18.jpg",
+      "label": "no_pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.24585162103176117
+    },
+    {
+      "source": "isfm_fig3",
+      "image": "Im19.jpg",
+      "label": "no_pain",
+      "locked": "pain",
+      "candidate": "pain",
+      "logit": 0.26297909021377563
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "input_sha256": "c6749c3d8817b5349ab60ffec8fa54c0e18c0380db224e5310036ef7709adccb",
+  "model": "candidate_c6749c3d8817.npz",
+  "training_samples": 79,
+  "holdout_excluded": 21,
+  "grouped_cv": {
+    "width": 1.0,
+    "penalty": 0.1,
+    "sensitivity": 0.775,
+    "specificity": 0.6410256410256411,
+    "balanced_accuracy": 0.7080128205128206
+  },
+  "candidates": [
+    {
+      "width": 1.0,
+      "penalty": 0.1,
+      "sensitivity": 0.775,
+      "specificity": 0.6410256410256411,
+      "balanced_accuracy": 0.7080128205128206
+    },
+    {
+      "width": 1.0,
+      "penalty": 1.0,
+      "sensitivity": 0.85,
+      "specificity": 0.5384615384615384,
+      "balanced_accuracy": 0.6942307692307692
+    },
+    {
+      "width": 1.0,
+      "penalty": 10.0,
+      "sensitivity": 0.925,
+      "specificity": 0.28205128205128205,
+      "balanced_accuracy": 0.6035256410256411
+    },
+    {
+      "width": 2.0,
+      "penalty": 0.1,
+      "sensitivity": 0.775,
+      "specificity": 0.5897435897435898,
+      "balanced_accuracy": 0.6823717948717949
+    },
+    {
+      "width": 2.0,
+      "penalty": 1.0,
+      "sensitivity": 0.85,
+      "specificity": 0.48717948717948717,
+      "balanced_accuracy": 0.6685897435897435
+    },
+    {
+      "width": 2.0,
+      "penalty": 10.0,
+      "sensitivity": 0.925,
+      "specificity": 0.2564102564102564,
+      "balanced_accuracy": 0.5907051282051282
+    },
+    {
+      "width": 4.0,
+      "penalty": 0.1,
+      "sensitivity": 0.775,
+      "specificity": 0.6153846153846154,
+      "balanced_accuracy": 0.6951923076923077
+    },
+    {
+      "width": 4.0,
+      "penalty": 1.0,
+      "sensitivity": 0.85,
+      "specificity": 0.4358974358974359,
+      "balanced_accuracy": 0.6429487179487179
+    },
+    {
+      "width": 4.0,
+      "penalty": 10.0,
+      "sensitivity": 0.95,
+      "specificity": 0.10256410256410256,
+      "balanced_accuracy": 0.5262820512820513
+    }
+  ],
+  "status": "research_candidate",
+  "validation_needed": "Independent cat identities, expert labels and full image pipeline"
+}

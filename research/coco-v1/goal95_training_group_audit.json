@@ -1,0 +1,22 @@
+{
+  "fit": {
+    "targets": 1292,
+    "groups": 216,
+    "pain_targets": 166,
+    "groups_with_pain": 113,
+    "mixed_groups": 111,
+    "pain_targets_in_mixed_groups": 163,
+    "largest_pain_group": 4,
+    "single_target_pain_groups": 1
+  },
+  "validation": {
+    "targets": 351,
+    "groups": 54,
+    "pain_targets": 43,
+    "groups_with_pain": 26,
+    "mixed_groups": 26,
+    "pain_targets_in_mixed_groups": 43,
+    "largest_pain_group": 4,
+    "single_target_pain_groups": 0
+  }
+}

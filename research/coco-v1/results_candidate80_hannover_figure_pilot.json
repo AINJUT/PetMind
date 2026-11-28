@@ -1,0 +1,143 @@
+{
+  "source": "https://doi.org/10.1038/s41598-023-35846-6",
+  "figure": 2,
+  "figure_sha256": "d97c61020120fff6bfe24ed65c7e673c1559151b257aba8efd52594608e02759",
+  "classifier_sha256": "95bb8ff6cf65a44a33499d4e9217114c856763c65b838e7f8a33ec94db4eed6d",
+  "detector_sha256": "a903016f0e40c20a851b00fdf0c1ea59dce8bc584b628be02e856401ff51b3ac",
+  "sample_type": "illustrative figure crops, not representative or original files",
+  "development_overlap": "no exact or dHash mirror candidates",
+  "rows": [
+    {
+      "panel": 1,
+      "source_box": [
+        0,
+        0,
+        236,
+        248
+      ],
+      "label": "no_pain",
+      "face_boxes": [
+        [
+          5,
+          2,
+          233,
+          213
+        ]
+      ],
+      "logits": [
+        -0.8172391057014465
+      ],
+      "prediction": "no_pain"
+    },
+    {
+      "panel": 2,
+      "source_box": [
+        237,
+        0,
+        451,
+        248
+      ],
+      "label": "no_pain",
+      "face_boxes": [
+        [
+          8,
+          0,
+          205,
+          204
+        ]
+      ],
+      "logits": [
+        -1.005871295928955
+      ],
+      "prediction": "no_pain"
+    },
+    {
+      "panel": 3,
+      "source_box": [
+        452,
+        0,
+        707,
+        248
+      ],
+      "label": "no_pain",
+      "face_boxes": [
+        [
+          20,
+          5,
+          255,
+          242
+        ]
+      ],
+      "logits": [
+        -0.6937418580055237
+      ],
+      "prediction": "no_pain"
+    },
+    {
+      "panel": 4,
+      "source_box": [
+        0,
+        249,
+        236,
+        478
+      ],
+      "label": "pain",
+      "face_boxes": [
+        [
+          2,
+          18,
+          236,
+          220
+        ]
+      ],
+      "logits": [
+        0.6520500779151917
+      ],
+      "prediction": "pain"
+    },
+    {
+      "panel": 5,
+      "source_box": [
+        237,
+        249,
+        454,
+        478
+      ],
+      "label": "pain",
+      "face_boxes": [
+        [
+          2,
+          4,
+          214,
+          221
+        ]
+      ],
+      "logits": [
+        0.7851268649101257
+      ],
+      "prediction": "pain"
+    },
+    {
+      "panel": 6,
+      "source_box": [
+        455,
+        249,
+        707,
+        478
+      ],
+      "label": "pain",
+      "face_boxes": [
+        [
+          26,
+          7,
+          250,
+          228
+        ]
+      ],
+      "logits": [
+        0.5989817380905151
+      ],
+      "prediction": "pain"
+    }
+  ]
+}

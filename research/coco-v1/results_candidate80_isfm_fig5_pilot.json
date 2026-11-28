@@ -1,0 +1,20 @@
+{
+  "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10845386/#fig5-1098612X211066268",
+  "sample": "Published illustration, pain-free resting cat",
+  "image_sha256": "0de8491f3a60ef2222ee3cd3adc1159d465100e03fad2e29b8663c26204e783c",
+  "classifier_sha256": "95bb8ff6cf65a44a33499d4e9217114c856763c65b838e7f8a33ec94db4eed6d",
+  "detector_sha256": "a903016f0e40c20a851b00fdf0c1ea59dce8bc584b628be02e856401ff51b3ac",
+  "label": "no_pain",
+  "face_boxes": [
+    [
+      6,
+      74,
+      531,
+      414
+    ]
+  ],
+  "logits": [
+    0.80157071352005
+  ],
+  "prediction": "pain"
+}

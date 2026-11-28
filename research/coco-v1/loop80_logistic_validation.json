@@ -1,0 +1,116 @@
+{
+  "best": {
+    "penalty": 0.1,
+    "class_weight": 3.0,
+    "balanced": 0.7863183328299608,
+    "recall": 0.7674418604651163,
+    "specificity": 0.8051948051948052
+  },
+  "rounds": [
+    {
+      "penalty": 0.0001,
+      "class_weight": 1.0,
+      "balanced": 0.7516988825128359,
+      "recall": 0.7209302325581395,
+      "specificity": 0.7824675324675324
+    },
+    {
+      "penalty": 0.0001,
+      "class_weight": 3.0,
+      "balanced": 0.7533222591362125,
+      "recall": 0.7209302325581395,
+      "specificity": 0.7857142857142857
+    },
+    {
+      "penalty": 0.0001,
+      "class_weight": 7.0,
+      "balanced": 0.7500755058894594,
+      "recall": 0.7209302325581395,
+      "specificity": 0.7792207792207793
+    },
+    {
+      "penalty": 0.001,
+      "class_weight": 1.0,
+      "balanced": 0.7614391422530957,
+      "recall": 0.7209302325581395,
+      "specificity": 0.801948051948052
+    },
+    {
+      "penalty": 0.001,
+      "class_weight": 3.0,
+      "balanced": 0.7598157656297191,
+      "recall": 0.7209302325581395,
+      "specificity": 0.7987012987012987
+    },
+    {
+      "penalty": 0.001,
+      "class_weight": 7.0,
+      "balanced": 0.7581923890063424,
+      "recall": 0.7209302325581395,
+      "specificity": 0.7954545454545454
+    },
+    {
+      "penalty": 0.01,
+      "class_weight": 1.0,
+      "balanced": 0.7679326487466023,
+      "recall": 0.7209302325581395,
+      "specificity": 0.814935064935065
+    },
+    {
+      "penalty": 0.01,
+      "class_weight": 3.0,
+      "balanced": 0.7673663545756568,
+      "recall": 0.813953488372093,
+      "specificity": 0.7207792207792207
+    },
+    {
+      "penalty": 0.01,
+      "class_weight": 7.0,
+      "balanced": 0.7657429779522803,
+      "recall": 0.813953488372093,
+      "specificity": 0.7175324675324676
+    },
+    {
+      "penalty": 0.1,
+      "class_weight": 1.0,
+      "balanced": 0.7814482029598309,
+      "recall": 0.7674418604651163,
+      "specificity": 0.7954545454545454
+    },
+    {
+      "penalty": 0.1,
+      "class_weight": 3.0,
+      "balanced": 0.7863183328299608,
+      "recall": 0.7674418604651163,
+      "specificity": 0.8051948051948052
+    },
+    {
+      "penalty": 0.1,
+      "class_weight": 7.0,
+      "balanced": 0.7846949562065841,
+      "recall": 0.7674418604651163,
+      "specificity": 0.801948051948052
+    },
+    {
+      "penalty": 1.0,
+      "class_weight": 1.0,
+      "balanced": 0.776578073089701,
+      "recall": 0.7674418604651163,
+      "specificity": 0.7857142857142857
+    },
+    {
+      "penalty": 1.0,
+      "class_weight": 3.0,
+      "balanced": 0.7733313198429478,
+      "recall": 0.7674418604651163,
+      "specificity": 0.7792207792207793
+    },
+    {
+      "penalty": 1.0,
+      "class_weight": 7.0,
+      "balanced": 0.7717079432195711,
+      "recall": 0.7674418604651163,
+      "specificity": 0.775974025974026
+    }
+  ]
+}

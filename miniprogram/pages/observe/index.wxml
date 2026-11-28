@@ -1,0 +1,43 @@
+<view class="screen">
+  <view wx:if="{{phase === 'idle'}}" class="card">
+    <text class="title">{{catName ? catName + '的照片观察' : '猫咪照片观察'}}</text>
+    <text class="copy">选择一张猫咪的正面照片，让双眼、双耳和口鼻清晰可见。</text>
+    <text class="note">照片将发送到观察服务进行本次分析，最多 15 MB。</text>
+    <button class="primary" disabled="{{choosing}}" bindtap="choosePhoto" data-source="album">{{catName ? '从相册选择' : '创建猫咪档案'}}</button>
+    <button wx:if="{{catName}}" class="secondary" disabled="{{choosing}}" bindtap="choosePhoto" data-source="camera">拍一张照片</button>
+  </view>
+
+  <view wx:elif="{{phase === 'analyzing'}}" class="card">
+    <text class="title">正在观察照片</text>
+    <text class="copy">正在定位猫脸，检查照片是否适合分析。</text>
+    <button class="secondary" bindtap="cancelAnalysis">取消分析</button>
+  </view>
+
+  <view wx:elif="{{result}}" class="card">
+    <text class="caption">{{catName}} · 本次观察</text>
+    <text class="title">{{result.title}}</text>
+    <text class="copy">{{result.detail}}</text>
+    <block wx:if="{{result.status === 'multiple_faces'}}">
+      <view class="preview">
+        <image wx:if="{{preview}}" src="{{preview}}" mode="widthFix" class="photo" binderror="hidePreview"/>
+        <block wx:if="{{preview}}">
+          <view wx:for="{{result.faces}}" wx:key="number" style="{{item.style}}" class="face"><text>{{item.number}}</text></view>
+        </block>
+      </view>
+      <view wx:for="{{result.faces}}" wx:key="number" class="face-summary">{{item.number}} 号猫咪 · {{item.summary}}</view>
+    </block>
+    <block wx:else>
+      <text class="question">这个结果符合你的观察吗？</text>
+      <view class="choices">
+        <button wx:for="{{feedbackOptions}}" wx:key="*this" class="choice {{feedback === item ? 'selected' : ''}}" data-value="{{item}}" bindtap="setFeedback">{{item}}</button>
+      </view>
+      <picker range="{{visitOptions}}" value="{{visitIndex}}" bindchange="setVisit">
+        <view class="visit">之后是否前往医院？ <text>{{visitOptions[visitIndex]}} ﹀</text></view>
+      </picker>
+      <button class="primary" bindtap="saveResult">保存观察记录</button>
+    </block>
+    <button class="secondary" bindtap="retry">换一张照片</button>
+  </view>
+  <text wx:if="{{error}}" class="error">{{error}}</text>
+  <text class="footer">照片观察仅提供辅助信息。若猫咪状态持续异常，请及时咨询兽医。</text>
+</view>

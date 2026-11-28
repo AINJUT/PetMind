@@ -1,0 +1,69 @@
+{
+  "holdout_sha256": "d2c0529e38e177570176e857049c6299b52004f45b50b942f291323b2262e4a6",
+  "boxes_sha256": "e8f7acd25db3546e3fbf6f4effd1b65e83eeb5a0f7f7e22b0f01dd7f90e67446",
+  "images": 405,
+  "ground_truth_boxes": 406,
+  "images_without_detection": 4,
+  "matching": "One-to-one descending IoU >= 0.5; source-order ties",
+  "matched": 401,
+  "extra_detections": 5,
+  "unmatched_gt": {
+    "pain": 1,
+    "no_pain": 4
+  },
+  "reference_round5_on_manual_boxes": {
+    "tp": 31,
+    "tn": 305,
+    "fp": 52,
+    "fn": 18
+  },
+  "external_manifest": false,
+  "external_cat_count": null,
+  "models": {
+    "face_crop_round5.pt": {
+      "weights_sha256": "b1e9a8bb211b048981747bb94b43bec834bdab02dc62853030141201c9120f16",
+      "matched_confusion": {
+        "tp": 30,
+        "tn": 293,
+        "fp": 60,
+        "fn": 18
+      },
+      "extra_predicted_pain": 4,
+      "all_gt_accuracy": 0.7955665024630542,
+      "all_gt_pain_recall": 0.6122448979591837,
+      "all_gt_no_pain_recall": 0.8207282913165266,
+      "all_gt_balanced_accuracy": 0.7164865946378551,
+      "all_detection_pain_precision": 0.3191489361702128,
+      "missed_pain_including_localization": 19,
+      "balanced_accuracy_ci95": [
+        0.6398195388890436,
+        0.7857875151122373
+      ]
+    },
+    "face_crop_loop80_group_power1_full_dedup_resnet18_finetuned_stages2_flip_light_poly_groupstats_soft2.pt": {
+      "weights_sha256": "872ef9c5205e32d0fc7baa1eff87e0c3a8472ff43f8ee78ba4df1f502bac55c7",
+      "matched_confusion": {
+        "tp": 39,
+        "tn": 267,
+        "fp": 86,
+        "fn": 9
+      },
+      "extra_predicted_pain": 4,
+      "all_gt_accuracy": 0.7536945812807881,
+      "all_gt_pain_recall": 0.7959183673469388,
+      "all_gt_no_pain_recall": 0.7478991596638656,
+      "all_gt_balanced_accuracy": 0.7719087635054022,
+      "all_detection_pain_precision": 0.3023255813953488,
+      "missed_pain_including_localization": 10,
+      "balanced_accuracy_ci95": [
+        0.7115053889576135,
+        0.8274961086454953
+      ]
+    }
+  },
+  "bootstrap": {
+    "groups": 68,
+    "draws": 4000,
+    "unit": "filename family"
+  }
+}
