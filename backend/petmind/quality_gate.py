@@ -12,9 +12,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Any
+import warnings
 
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 try:  # OpenCV is optional for a small Windows development installation.
     import cv2  # type: ignore
@@ -85,6 +86,10 @@ def _region_detail(gray: np.ndarray, y0: float, y1: float, x0: float, x1: float)
     return _gradient_detail(region)
 
 
+MAX_IMAGE_PIXELS = 16_000_000
+ANALYSIS_MAX_SIDE = 320
+
+
 def inspect_image(image_bytes: bytes) -> QualityGateResult:
     """Evaluate the eight stable quality dimensions from local image bytes.
 
@@ -92,14 +97,30 @@ def inspect_image(image_bytes: bytes) -> QualityGateResult:
     caller can use the same recapture UI for decode failures and poor photos.
     """
     try:
-        with Image.open(BytesIO(image_bytes)) as source:
-            source.load()
-            image = source.convert("RGB")
-    except (UnidentifiedImageError, OSError, ValueError):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(image_bytes)) as source:
+                if source.width < 1 or source.height < 1 or source.width * source.height > MAX_IMAGE_PIXELS:
+                    raise ValueError("image dimensions out of bounds")
+                source.load()
+                transposed = ImageOps.exif_transpose(source)
+                image = transposed.convert("RGB")
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombWarning):
         checks = {name: False for name in QUALITY_DIMENSIONS}
         return QualityGateResult(0, "reject", checks, ["图片无法读取，请重新选择一张清晰的猫脸照片。"], {})
 
-    pixels = np.asarray(image, dtype=np.float32)
+    orig_width, orig_height = image.size
+    max_side = max(orig_width, orig_height)
+    if max_side > ANALYSIS_MAX_SIDE:
+        scale = ANALYSIS_MAX_SIDE / float(max_side)
+        analysis_image = image.resize(
+            (max(1, int(round(orig_width * scale))), max(1, int(round(orig_height * scale)))),
+            Image.Resampling.BILINEAR,
+        )
+    else:
+        analysis_image = image
+
+    pixels = np.asarray(analysis_image, dtype=np.float32)
     height, width = pixels.shape[:2]
     gray = pixels[..., 0] * 0.299 + pixels[..., 1] * 0.587 + pixels[..., 2] * 0.114
     brightness = float(gray.mean())
@@ -111,27 +132,28 @@ def inspect_image(image_bytes: bytes) -> QualityGateResult:
 
     # The detector is deliberately not a semantic claim that the subject is a
     # cat.  It is a framing/readability proxy until a validated face model is
-    # available; an almost uniform dark/light frame must never pass it.
-    usable_size = width >= 48 and height >= 48
+    # available; an almost uniform, severely blurred, extreme-aspect, or
+    # under/over-exposed frame must never pass it.
+    usable_size = orig_width >= 48 and orig_height >= 48
+    aspect_ratio = orig_width / float(orig_height) if orig_height else 0.0
+    aspect_ok = 0.4 <= aspect_ratio <= 2.5
     brightness_ok = 35.0 <= brightness <= 225.0
-    face_present = bool(usable_size and brightness_ok and (detail >= 1.0 or chroma >= 12.0))
-    blur_ok = bool(detail >= 2.0 or chroma >= 20.0)
+    face_present = bool(usable_size and aspect_ok and brightness_ok and detail >= 5.0 and center_std >= 8.0)
+    blur_ok = bool(usable_size and detail >= 12.0)
 
     left = gray[:, : width // 2]
     right = np.fliplr(gray[:, width - width // 2:])
     paired_width = min(left.shape[1], right.shape[1])
     symmetry_delta = float(np.abs(left[:, :paired_width] - right[:, :paired_width]).mean()) if paired_width else 255.0
     face_angle = bool(face_present and symmetry_delta <= 65.0)
-    occlusion = bool(face_present and (center_std >= 2.0 or chroma >= 20.0))
+    occlusion = bool(face_present and center_std >= 10.0)
 
     eye_detail = min(_region_detail(gray, 0.30, 0.55, 0.18, 0.46), _region_detail(gray, 0.30, 0.55, 0.54, 0.82))
     ear_detail = min(_region_detail(gray, 0.05, 0.35, 0.08, 0.38), _region_detail(gray, 0.05, 0.35, 0.62, 0.92))
     muzzle_detail = _region_detail(gray, 0.52, 0.82, 0.32, 0.68)
-    # Chroma provides a permissive fallback for very small, valid camera JPEGs
-    # where pixel-level edge measurement is not meaningful.
-    eyes_visible = bool(face_present and (eye_detail >= 1.0 or chroma >= 20.0))
-    ears_visible = bool(face_present and (ear_detail >= 1.0 or chroma >= 20.0))
-    muzzle_visible = bool(face_present and (muzzle_detail >= 1.0 or chroma >= 20.0))
+    eyes_visible = bool(face_present and eye_detail >= 4.0)
+    ears_visible = bool(face_present and ear_detail >= 4.0)
+    muzzle_visible = bool(face_present and muzzle_detail >= 3.0)
 
     checks = {
         "face_present": face_present,
@@ -154,8 +176,9 @@ def inspect_image(image_bytes: bytes) -> QualityGateResult:
         checks,
         guidance,
         {
-            "width": width,
-            "height": height,
+            "width": orig_width,
+            "height": orig_height,
+            "aspect_ratio": round(aspect_ratio, 3),
             "brightness_mean": round(brightness, 2),
             "chroma_mean": round(chroma, 2),
             "detail": round(detail, 2),

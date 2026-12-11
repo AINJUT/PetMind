@@ -149,24 +149,16 @@ def create_analysis(
         analysis.records_expire_at=as_aware(campaign(db).ends_at)+timedelta(days=90)
     db.add(analysis)
     db.flush()
-    if settings.pilot_enabled and reusable is None:
-        from .pilot_quota import reserve_quota
-        from .pilot_budget import reserve_budget
-        from .security import as_aware
-        if not settings.pilot_pricing_valid_until or as_aware(settings.pilot_pricing_valid_until)<=utcnow():
-            raise HTTPException(503,'pilot_pricing_not_verified')
-        reserve_quota(db,user,analysis.id,utcnow())
-        reserve_budget(db,analysis.id,settings.pilot_request_ceiling_cny,settings.pilot_pricing_version)
     consent.analysis_id = analysis.id
     consent.consumed_at = utcnow()
     # Quality assessment is deliberately local and happens before any external
-    # analysis dispatch.  A rejected photo is terminal: no FGS, pain score, or
-    # confidence is manufactured for it.
+    # analysis dispatch or pilot quota/budget reservation.  A rejected photo is
+    # terminal: no FGS, pain score, or confidence is manufactured for it.
     try:
         gate = inspect_image(get_storage().read_bytes(media))
     except Exception:
         gate = None
-    if gate is None or gate.quality_score < 60 or not all(gate.quality_checks.values()):
+    if gate is None or not gate.accepted:
         checks = gate.quality_checks if gate else {name: False for name in QUALITY_DIMENSIONS}
         failed = next((name for name in QUALITY_DIMENSIONS if not checks[name]), "face_present")
         failure_codes = {
@@ -176,6 +168,7 @@ def create_analysis(
         }
         analysis.status = AnalysisStatus.unable
         analysis.provider = "local-quality-gate"
+        analysis.deadline_at = None
         analysis.quality_score = gate.quality_score if gate else 0
         analysis.quality_checks = checks
         analysis.pain_score = None
@@ -213,6 +206,13 @@ def create_analysis(
         for key in ('observation','explanation','provider_trace_id','provider_job_id','model_version','contract_version','status','failure_code'):
             setattr(analysis,key,copy.deepcopy(getattr(reusable,key)))
         analysis.cache_source_id=reusable.id;analysis.source_completed_at=reusable.completed_at;analysis.completed_at=utcnow()
+    elif settings.pilot_enabled:
+        from .pilot_quota import reserve_quota
+        from .pilot_budget import reserve_budget
+        if not settings.pilot_pricing_valid_until or as_aware(settings.pilot_pricing_valid_until)<=utcnow():
+            raise HTTPException(503,'pilot_pricing_not_verified')
+        reserve_quota(db,user,analysis.id,utcnow())
+        reserve_budget(db,analysis.id,settings.pilot_request_ceiling_cny,settings.pilot_pricing_version)
     db.commit()
     return owned_analysis(db, user, analysis.id)
 

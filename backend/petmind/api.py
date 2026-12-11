@@ -534,19 +534,75 @@ async def upload_local_media(media_id: str, upload_token: str, request: Request,
 @router.post("/media/{media_id}/complete", response_model=MediaOut)
 def complete_presigned_media(media_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     media = owned_media(db, user, media_id)
+    from .security import as_aware
+    now = utcnow()
     if media.status == MediaStatus.deleted:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media was deleted")
-    if not get_storage().verify_uploaded(media):
+    if media.expires_at and as_aware(media.expires_at) <= now:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="image_expired")
+    if media.status == MediaStatus.reserved and as_aware(media.created_at) + timedelta(seconds=900) <= now:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="upload reservation expired")
+    user_id = user.id
+    initial_status = media.status
+    verify_target = MediaAsset(
+        id=media.id,
+        user_id=media.user_id,
+        cat_id=media.cat_id,
+        object_key=media.object_key,
+        content_type=media.content_type,
+        byte_size=media.byte_size,
+        sha256=media.sha256,
+    )
+    # Release read transaction before potentially slow storage verification I/O
+    # so concurrent deletes/expiries are observed atomically below.
+    db.rollback()
+    if not get_storage().verify_uploaded(verify_target):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="object storage upload is not complete or does not match")
-    media.status = MediaStatus.uploaded
-    media.uploaded_at = media.uploaded_at or utcnow()
-    if get_settings().pilot_enabled:
-        from .retention import schedule_retention
-        schedule_retention(db,media,media.uploaded_at)
-    media.upload_token_hash = None
-    db.commit()
-    db.refresh(media)
-    return media
+    completed_at = utcnow()
+    if initial_status == MediaStatus.reserved:
+        updated = db.execute(
+            update(MediaAsset)
+            .where(
+                MediaAsset.id == media_id,
+                MediaAsset.user_id == user_id,
+                MediaAsset.status == MediaStatus.reserved,
+                MediaAsset.created_at > completed_at - timedelta(seconds=900),
+                or_(MediaAsset.expires_at.is_(None), MediaAsset.expires_at > completed_at),
+            )
+            .values(
+                status=MediaStatus.uploaded,
+                uploaded_at=completed_at,
+                upload_token_hash=None,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if not updated.rowcount:
+            db.rollback()
+            current = db.get(MediaAsset, media_id)
+            if not current or current.user_id != user_id:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="media not found")
+            if current.status == MediaStatus.deleted:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media was deleted")
+            if current.expires_at and as_aware(current.expires_at) <= completed_at:
+                raise HTTPException(status_code=status.HTTP_410_GONE, detail="image_expired")
+            if current.status == MediaStatus.uploaded:
+                return current
+            raise HTTPException(status_code=status.HTTP_410_GONE, detail="upload reservation expired")
+        current = db.get(MediaAsset, media_id)
+        if get_settings().pilot_enabled and current is not None:
+            from .retention import schedule_retention
+            schedule_retention(db, current, current.uploaded_at)
+        db.commit()
+        db.refresh(current)
+        return current
+    current = db.get(MediaAsset, media_id)
+    if not current or current.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="media not found")
+    if current.status == MediaStatus.deleted:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media was deleted")
+    if current.expires_at and as_aware(current.expires_at) <= completed_at:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="image_expired")
+    return current
 
 
 @router.post("/media/{media_id}/landmarks", response_model=LandmarkPreviewOut,
