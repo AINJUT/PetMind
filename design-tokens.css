@@ -1,0 +1,152 @@
+/* ==========================================================================
+   PetMind Design Tokens · v1.0
+   Aesthetic: "Warm Healing Medical" (温暖治愈医疗风)
+   Calm clinical clarity × boutique veterinary warmth × editorial typography.
+   All component styles in style.css consume these variables only.
+   ========================================================================== */
+
+:root {
+  /* ---- Canvas & surfaces ------------------------------------------------ */
+  --pm-bg: #FAF8F4;               /* warm alabaster canvas */
+  --pm-surface: #FFFFFF;          /* elevated cards */
+  --pm-surface-subtle: #F2EFE9;   /* oat wells, inputs, segmented tracks */
+  --pm-surface-sunken: #ECE8E0;   /* deeper wells / skeleton base */
+  --pm-surface-glass: rgba(255, 253, 249, 0.78); /* frosted bars */
+  --pm-border: #E8E3DA;
+  --pm-border-strong: #D9D2C6;
+  --pm-divider: #F0ECE5;
+
+  /* ---- Brand ------------------------------------------------------------ */
+  --pm-primary: #4E7A6E;          /* healing sage */
+  --pm-primary-hover: #3B6257;    /* deep pine */
+  --pm-primary-press: #31534A;
+  --pm-primary-wash: #EBF3F0;     /* soft sage wash */
+  --pm-primary-wash-strong: #DCEAE4;
+  --pm-on-primary: #FFFFFF;
+
+  --pm-accent: #C98B63;           /* terracotta / cat-ear linen */
+  --pm-accent-hover: #B5764F;
+  --pm-accent-wash: #FAF1E8;      /* warm cream */
+  --pm-accent-wash-strong: #F3E2D1;
+
+  /* ---- Ink -------------------------------------------------------------- */
+  --pm-ink: #1E2A26;
+  --pm-ink-secondary: #596661;
+  --pm-ink-muted: #87928E;
+  --pm-ink-faint: #B3BAB6;
+  --pm-ink-inverse: #FAF8F4;
+
+  /* ---- Clinical 4-state risk palette ------------------------------------ */
+  --pm-risk-low: #3A7A63;
+  --pm-risk-low-bg: #E8F5EF;
+  --pm-risk-low-line: #BFE0D2;
+  --pm-risk-medium: #B5721E;
+  --pm-risk-medium-bg: #FDF3E1;
+  --pm-risk-medium-line: #F1D5A6;
+  --pm-risk-high: #BE483E;
+  --pm-risk-high-bg: #FBEBE9;
+  --pm-risk-high-line: #F0C3BE;
+  --pm-risk-unable: #5C6975;
+  --pm-risk-unable-bg: #EEF1F4;
+  --pm-risk-unable-line: #CDD4DB;
+
+  /* Quality gate aliases */
+  --pm-q-pass: var(--pm-risk-low);
+  --pm-q-caution: var(--pm-risk-medium);
+  --pm-q-reject: var(--pm-risk-high);
+
+  /* Camera / dark viewfinder */
+  --pm-viewfinder: #18201D;
+  --pm-viewfinder-ink: #F4F1EA;
+
+  /* ---- Typography ------------------------------------------------------- */
+  --pm-font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
+    -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --pm-font-num: "SF Pro Display", "Inter", "Segoe UI", var(--pm-font);
+
+  --pm-text-2xs: 11px;
+  --pm-text-xs: 12px;
+  --pm-text-sm: 13px;
+  --pm-text-md: 15px;
+  --pm-text-lg: 17px;
+  --pm-text-xl: 20px;
+  --pm-text-2xl: 24px;
+  --pm-text-3xl: 30px;
+  --pm-text-4xl: 38px;
+
+  --pm-leading-tight: 1.25;
+  --pm-leading: 1.6;
+  --pm-leading-loose: 1.85;
+
+  --pm-weight-regular: 400;
+  --pm-weight-medium: 500;
+  --pm-weight-semibold: 600;
+  --pm-weight-bold: 700;
+
+  --pm-tracking-eyebrow: 0.14em;
+
+  /* ---- Spacing rhythm (4pt) -------------------------------------------- */
+  --pm-space-1: 4px;
+  --pm-space-2: 8px;
+  --pm-space-3: 12px;
+  --pm-space-4: 16px;
+  --pm-space-5: 20px;
+  --pm-space-6: 24px;
+  --pm-space-7: 32px;
+  --pm-space-8: 40px;
+  --pm-space-9: 56px;
+  --pm-space-10: 72px;
+
+  /* ---- Radii ------------------------------------------------------------ */
+  --pm-radius-xs: 6px;
+  --pm-radius-sm: 10px;
+  --pm-radius-md: 14px;
+  --pm-radius-lg: 20px;
+  --pm-radius-xl: 28px;
+  --pm-radius-pill: 999px;
+
+  /* ---- Elevation -------------------------------------------------------- */
+  --pm-shadow-xs: 0 1px 2px rgba(31, 42, 38, 0.05);
+  --pm-shadow-sm: 0 2px 10px rgba(31, 42, 38, 0.045);
+  --pm-shadow: 0 4px 20px rgba(31, 42, 38, 0.055);
+  --pm-shadow-lg: 0 12px 40px rgba(31, 42, 38, 0.09);
+  --pm-shadow-primary: 0 8px 22px rgba(78, 122, 110, 0.32);
+  --pm-focus-ring: 0 0 0 3px rgba(78, 122, 110, 0.28);
+
+  /* ---- Layout ----------------------------------------------------------- */
+  --pm-content-max: 1040px;
+  --pm-rail-width: 248px;
+  --pm-tabbar-height: 64px;
+  --pm-topbar-height: 60px;
+  --pm-safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* ---- Motion ----------------------------------------------------------- */
+  --pm-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --pm-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --pm-dur-fast: 140ms;
+  --pm-dur: 240ms;
+  --pm-dur-slow: 420ms;
+  --pm-breath: 3.2s;
+
+  /* ---- Z layers --------------------------------------------------------- */
+  --pm-z-nav: 30;
+  --pm-z-modal: 60;
+  --pm-z-toast: 90;
+
+  /* ---- Legacy aliases (consumed by the existing app.js markup) --------- */
+  --green: var(--pm-primary);
+  --deep: var(--pm-primary-hover);
+  --ink: var(--pm-ink);
+  --muted: var(--pm-ink-muted);
+  --line: var(--pm-border);
+  --cream: var(--pm-bg);
+  --orange: var(--pm-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --pm-dur-fast: 0ms;
+    --pm-dur: 0ms;
+    --pm-dur-slow: 0ms;
+  }
+}
