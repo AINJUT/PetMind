@@ -73,6 +73,21 @@
     { key: "muzzle_visible", label: "口鼻可见", en: "Muzzle Visible", tip: "请让鼻子与嘴部完整入镜。" }
   ];
   var QUALITY_STATE_TEXT = { ok: "通过", warn: "需注意", fail: "未通过" };
+  var QUALITY_FALLBACK_TIP = "请确保猫咪完整正脸入镜，避免严重逆光、模糊或遮挡后重新拍摄。";
+  /**
+   * Normalise one quality dimension to "ok" | "warn" | "fail".
+   * Booleans come straight from the backend; anything without explicit pass proof is
+   * never shown as a green pass unless the overall tier itself passed.
+   */
+  function qualityState(value, tierKey) {
+    if (value === true) return "ok";
+    if (value === false) return "fail";
+    var v = String(value == null ? "" : value).toLowerCase();
+    if (v === "ok" || v === "pass" || v === "passed" || v === "true") return "ok";
+    if (v === "fail" || v === "failed" || v === "reject" || v === "rejected" || v === "false") return "fail";
+    if (v === "warn" || v === "warning" || v === "caution") return "warn";
+    return tierKey === "pass" ? "ok" : "warn";
+  }
 
   var FGS_UNITS = [
     { key: "ear", label: "耳朵位置", en: "Ear position" },
@@ -82,6 +97,26 @@
     { key: "head", label: "头部位置", en: "Head position" }
   ];
   var FGS_STATE_TEXT = { 0: "未发现明显异常", 1: "轻度异常", 2: "明显异常", unable: "无法判断" };
+  /* Feline Grimace Scale anatomical cues per action unit and score (0 / 1 / 2). */
+  var FGS_ANATOMY = {
+    ear: { 0: "双耳自然直立、耳廓朝前，未见外展或压低。", 1: "双耳轻度外展、略微压低，耳廓开始转向两侧。", 2: "双耳明显扁平外翻、向两侧压低，耳尖彼此远离。" },
+    orbital: { 0: "双眼自然睁开，眼周肌肉放松。", 1: "眼睑轻度收紧，呈半眯状态。", 2: "明显眯眼，眼睑紧闭或呈细缝状。" },
+    muzzle: { 0: "口鼻部放松，呈自然圆润的轮廓。", 1: "口鼻部轻度紧绷，轮廓开始变平。", 2: "口鼻部明显紧张，轮廓被拉长呈椭圆形。" },
+    whisker: { 0: "胡须自然松弛，呈弧形向两侧垂落。", 1: "胡须轻度伸直，略向前倾。", 2: "胡须明显僵直，向前方聚拢。" },
+    head: { 0: "头部自然抬起，位置高于肩线。", 1: "头部轻度低垂，与肩线大致平齐。", 2: "头部明显低垂，位置低于肩线或向下收拢。" }
+  };
+  var FGS_UNABLE_TEXT = "该部位未能清晰入镜，本项不计分，缺失不按 0 分处理。";
+  var GENERIC_EVIDENCE = /^(演示数据|该区域未发现明显异常的面部观察特征。?|该区域观察到(轻度|明显)?变化[^。]*。?|无|暂无)$/;
+  /** Score-specific anatomical description, used when the provider evidence is generic or absent. */
+  function fgsAnatomy(key, score) {
+    var s = normalizeScore(score);
+    if (s === "unable") return FGS_UNABLE_TEXT;
+    return (FGS_ANATOMY[key] || FGS_ANATOMY.ear)[s];
+  }
+  function isGenericEvidence(text) {
+    var t = String(text == null ? "" : text).trim();
+    return !t || GENERIC_EVIDENCE.test(t);
+  }
 
   var ANALYSIS_STEPS = [
     { key: "quality", label: "照片质量检测" },
@@ -364,7 +399,7 @@
       '<div class="pm-fgs-card__icon">' + fgsIcon(unit.key) + "</div>" +
       "<div><div class=\"pm-fgs-card__head\"><h4 class=\"pm-fgs-card__name\">" + escapeHtml(item.label || unit.label) + '</h4><span class="pm-fgs-card__en">' + escapeHtml(unit.en) + "</span></div>" +
       '<div class="pm-fgs-card__state">' + scoreDots(s) + "<span>" + escapeHtml(FGS_STATE_TEXT[s]) + "</span></div></div>" +
-      (item.evidence ? '<p class="pm-fgs-card__evidence">' + escapeHtml(item.evidence) + "</p>" : "") +
+      '<p class="pm-fgs-card__evidence">' + escapeHtml(isGenericEvidence(item.evidence) ? fgsAnatomy(unit.key, s) : item.evidence) + "</p>" +
       "</article>";
   }
 
@@ -480,18 +515,26 @@
     opts = opts || {};
     var tierKey = qualityTier(opts.score);
     var tier = TIER[tierKey];
-    var dims = opts.dimensions || {};
+    var raw = opts.dimensions || opts.checks || {};
+    var dims = {};
+    QUALITY_DIMS.forEach(function (d) { dims[d.key] = qualityState(raw[d.key], tierKey); });
     var grid = QUALITY_DIMS.map(function (d) {
-      var st = dims[d.key] || "ok";
+      var st = dims[d.key];
       var ic = st === "ok" ? icon("check") : st === "warn" ? icon("alert") : icon("x");
       return '<div class="pm-q-item" data-state="' + st + '"><span class="pm-q-item__icon">' + ic + "</span><span><span class=\"pm-q-item__name\">" + escapeHtml(d.label) +
         '</span><span class="pm-q-item__state">' + QUALITY_STATE_TEXT[st] + "</span></span></div>";
     }).join("");
-    var tips = QUALITY_DIMS.filter(function (d) { return dims[d.key] && dims[d.key] !== "ok"; }).map(function (d) { return "<li>" + escapeHtml(d.tip) + "</li>"; });
+    var seen = {}, tipText = [];
+    var addTip = function (t) { t = String(t == null ? "" : t).trim(); if (t.length >= 6 && !seen[t]) { seen[t] = true; tipText.push(t); } };
+    (opts.guidance || opts.tips || opts.reasons || []).forEach(addTip);
+    QUALITY_DIMS.forEach(function (d) { if (dims[d.key] === "fail") addTip(d.tip); });
+    if (!tipText.length) QUALITY_DIMS.forEach(function (d) { if (dims[d.key] === "warn") addTip(d.tip); });
+    if (!tipText.length && tierKey !== "pass") addTip(QUALITY_FALLBACK_TIP);
+    var tips = tipText.slice(0, 4).map(function (t) { return "<li>" + escapeHtml(t) + "</li>"; });
     var guidance = tierKey === "pass" ? "" :
       '<div class="pm-notice pm-notice--' + tier.notice + '">' + icon(tierKey === "reject" ? "camera" : "info") +
       "<div><strong>" + (tierKey === "reject" ? "重新拍摄小贴士" : "想要更可靠的结果？") + "</strong>" +
-      (tips.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + tips.join("") + "</ul>" : "") + "</div></div>";
+      '<ul class="pm-quality__tips">' + tips.join("") + "</ul>" + "</div></div>";
     return '<section class="pm-quality" data-tier="' + tierKey + '">' +
       '<div class="pm-quality__top">' + qualityGauge(opts.score) +
       riskBadge(tier.risk, { text: tierKey === "pass" ? "通过 · 直接分析" : tierKey === "caution" ? "谨慎 · 允许分析" : "无法判断 · 需重拍" }) +
@@ -675,7 +718,7 @@
     var dots = "";
     for (var i = 0; i < target; i++) dots += '<i class="' + (i < count ? "is-on" : "") + '"></i>';
     return '<section class="pm-baseline-progress" aria-label="个体基线收集进度">' +
-      '<div class="pm-row pm-row--between"><span class="pm-eyebrow" style="color:var(--pm-accent-hover)">正在建立个体基线</span><span class="pm-pill pm-pill--cream">' + icon("leaf") + "P1</span></div>" +
+      '<div class="pm-row pm-row--between"><span class="pm-eyebrow" style="color:var(--pm-accent-hover)">正在建立个体基线</span><span class="pm-pill pm-pill--cream">' + icon("leaf") + "个性化参考</span></div>" +
       '<div class="pm-baseline-progress__count">' + count + "<small> / " + target + " 次</small></div>" +
       '<div class="pm-baseline-dots" aria-hidden="true">' + dots + "</div>" +
       '<p class="pm-text-sm pm-text-secondary" style="margin:0">已积累 ' + count + "/" + target + " 次高质量低风险记录。再完成 " + (target - count) + " 次，" +
@@ -738,7 +781,8 @@
     RISK: RISK, FGS_UNITS: FGS_UNITS, QUALITY_DIMS: QUALITY_DIMS, CAPTURE_CHECKS: CAPTURE_CHECKS,
     ANALYSIS_STEPS: ANALYSIS_STEPS, DISCLAIMER_TEXT: DISCLAIMER_TEXT, CAT_LANDMARKS: CAT_LANDMARKS,
     // utils
-    escapeHtml: escapeHtml, attrs: attrs, riskMeta: riskMeta, normalizeRisk: normalizeRisk, qualityTier: qualityTier, isCaptureReady: isCaptureReady,
+    escapeHtml: escapeHtml, attrs: attrs, riskMeta: riskMeta, normalizeRisk: normalizeRisk, qualityTier: qualityTier, qualityState: qualityState, isCaptureReady: isCaptureReady,
+    fgsAnatomy: fgsAnatomy, isGenericEvidence: isGenericEvidence, FGS_ANATOMY: FGS_ANATOMY,
     // primitives
     icon: icon, fgsIcon: fgsIcon, logo: logo, brand: brand, avatar: avatar, catPortrait: catPortrait, catPhotoDataUri: catPhotoDataUri, illustration: illustration,
     // components

@@ -826,3 +826,43 @@ button.pm-list__item:hover { background: var(--pm-surface-subtle); }
   .pm-launch__lead { align-self: start; }
   .pm-launch__panel { margin-top: var(--pm-space-4); align-self: start; }
 }
+
+/* ==========================================================================
+   Stage 3C fixes for 小E's issues
+   ========================================================================== */
+
+/* ---- Toast: never render an empty or idle pill -------------------------- */
+#toast { opacity: 0; visibility: hidden; pointer-events: none; transition: transform var(--pm-dur-slow) var(--pm-ease-spring), opacity var(--pm-dur) var(--pm-ease), visibility 0s linear var(--pm-dur); }
+#toast.show:not(:empty) { opacity: 1; visibility: visible; pointer-events: auto; transition: transform var(--pm-dur-slow) var(--pm-ease-spring), opacity var(--pm-dur) var(--pm-ease), visibility 0s; }
+#toast:empty { display: none; }
+@media (min-width: 960px) { #toast { left: calc(50% + var(--pm-rail-width) / 2); } }
+.pm-toast:empty { display: none; }
+
+/* ---- Capture: whole silhouette visible, 7-check pills -------------------- */
+.pm-capture-card .pm-capture { width: min(100%, 440px, calc(62vh * 3 / 4)); max-height: none; }
+.pm-capture__guide svg { width: auto; height: 100%; max-width: 100%; }
+.pm-capture-checks { display: grid; justify-items: center; gap: var(--pm-space-2); margin-top: var(--pm-space-4); }
+.pm-capture-checks__title { margin: 0; font-size: var(--pm-text-xs); color: var(--pm-ink-muted); font-weight: var(--pm-weight-medium); }
+.pm-capture-checks .pm-checklist { justify-content: center; }
+.pm-check-pill { border: 1px solid var(--pm-border); }
+.pm-shutter-row { justify-content: center; gap: var(--pm-space-3); flex-wrap: wrap; }
+.pm-capture-card > .pm-hint { text-align: center; }
+
+/* ---- Quality gate tips --------------------------------------------------- */
+.pm-quality__tips { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--pm-text-sm); line-height: var(--pm-leading); }
+
+/* ---- Settings: single account card -------------------------------------- */
+.pm-account { display: flex; align-items: center; justify-content: space-between; gap: var(--pm-space-4); flex-wrap: wrap; }
+.pm-account__who { display: flex; align-items: flex-start; gap: var(--pm-space-3); min-width: 0; flex: 1 1 260px; }
+.pm-account__avatar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--pm-primary-wash); color: var(--pm-primary); }
+.pm-account__text { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.pm-account__text .pm-card__title { margin: 0; overflow-wrap: anywhere; }
+.pm-account__text .pm-card__sub { margin: 0; }
+@media (max-width: 719px) { .pm-account > .pm-btn { width: 100%; } }
+
+/* ---- Result: model & analysis traceability footer ------------------------ */
+.pm-trace { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: var(--pm-space-5); padding-top: var(--pm-space-3); border-top: 1px dashed var(--pm-border); font-size: var(--pm-text-2xs); color: var(--pm-ink-muted); }
+.pm-trace > svg { color: var(--pm-ink-faint); flex-shrink: 0; }
+.pm-trace span { display: inline-flex; align-items: center; gap: 4px; }
+.pm-trace em { font-style: normal; }
+.pm-trace code { font-family: var(--pm-font-num, ui-monospace, monospace); color: var(--pm-ink-secondary); background: var(--pm-surface-subtle); padding: 1px 6px; border-radius: var(--pm-radius-xs); overflow-wrap: anywhere; }
