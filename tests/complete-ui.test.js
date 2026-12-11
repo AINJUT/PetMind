@@ -23,6 +23,7 @@ const realAnalysis = {
 
 function loadApp({ caps = realCaps, records = [realAnalysis], cats = [{ id: "cat-1", name: "豆包", birth_date: "2023-01-01", sex: "female" }] } = {}) {
   const app = { innerHTML: "" };
+  const trendCalls = [];
   const context = {
     window: { PetMindUI: UI },
     document: { querySelector: selector => selector === "#app" ? app : null, querySelectorAll: () => [] },
@@ -34,14 +35,14 @@ function loadApp({ caps = realCaps, records = [realAnalysis], cats = [{ id: "cat
       capabilities() { return Promise.resolve(caps); }
       analyses() { return Promise.resolve({ items: records, next_cursor: null }); }
       summary(catId) { return Promise.resolve({ cat_id: catId, total_observations: records.length, observed_days_last_7: 1 }); }
-      getTrends(catId, days) { return Promise.resolve({ cat_id: catId, days, points: [{ observed_at: realAnalysis.created_at, pain_score: 0.12, risk_level: "low" }], baseline: { ready: false, valid_low_risk_count: 1, status: "collecting" } }); }
+      getTrends(catId, days) { trendCalls.push(days); return Promise.resolve({ cat_id: catId, days, points: [{ observed_at: realAnalysis.created_at, pain_score: 0.12, risk_level: "low" }], baseline: { ready: false, valid_low_risk_count: 1, status: "collecting" } }); }
     },
-    scrollTo() {}, setTimeout() {},
+    scrollTo() {}, setTimeout() {}, getTrendCalls: () => trendCalls,
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync("app.js", "utf8") + `
 globalThis.probe = { refresh, go, render, isDemo, recordFrom, today: pmTodayPage, records: pmRecordsPage, me: pmMePage, profile: pmProfile, resultPage: pmResultPage,
-  getPage: () => page, getState: () => state, setResult: value => { result = recordFrom(value); } };`, context);
+  getPage: () => page, getState: () => state, setResult: value => { result = recordFrom(value); }, setRange: value => { pmRange = value; }, loadTrends: pmLoadTrends, trendCalls: () => globalThis.getTrendCalls() };`, context);
   return { app, probe: context.probe };
 }
 
@@ -98,6 +99,15 @@ test("记录 unifies range, trend, baseline and the record list in one hub", asy
   assert.match(html, /pm-history-list/);
   assert.match(html, /data-filter-risk/);
   assert.equal(count(html, /<h1>/g), 1);
+});
+
+test("the 全部 trend range requests explicit all-history data instead of reusing 90 days", async () => {
+  const { probe } = loadApp();
+  await probe.refresh(); await settle();
+  probe.setRange("all");
+  await probe.loadTrends();
+  assert.equal(probe.trendCalls().at(-1), 0);
+  assert.match(probe.records(), /图表与下方列表均包含全部历史记录/);
 });
 
 test("the real model result is first-class: overlay, calibrated risk, five units, disclaimer", async () => {

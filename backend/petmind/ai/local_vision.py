@@ -17,6 +17,7 @@ Boundary: Health observation auxiliary reference only; never a veterinary diagno
 from __future__ import annotations
 
 from dataclasses import dataclass
+import gc
 import hashlib
 import importlib.util
 from io import BytesIO
@@ -1110,6 +1111,44 @@ class LocalVisionProvider:
             self._pain_ensemble = _PainEnsemble(self.device, self.manifest_path)
         return self._pain_ensemble
 
+    @staticmethod
+    def _is_cuda_oom(exc: RuntimeError) -> bool:
+        """Return whether a runtime error is a CUDA memory-exhaustion failure.
+
+        Do not treat arbitrary CUDA failures as retryable on CPU: an invalid
+        checkpoint or an unsupported operation needs to remain visible to the
+        worker.  PyTorch has used both wording variants across releases.
+        """
+        message = str(exc).lower()
+        return "cuda" in message and ("out of memory" in message or "cuda oom" in message)
+
+    def _fallback_to_cpu_after_oom(self, exc: RuntimeError) -> bool:
+        """Atomically discard CUDA models so the current request can retry on CPU."""
+        if self.device != "cuda" or not self._is_cuda_oom(exc):
+            return False
+        with self._lock:
+            # Another request can win the fallback race while this one waits.
+            if self.device != "cuda":
+                # That request already discarded every CUDA model.  Retrying
+                # this request is safe and avoids turning simultaneous OOMs
+                # into an arbitrary failed analysis.
+                return self.device == "cpu"
+            logger.warning("CUDA out of memory in local vision; retrying this request on CPU")
+            self._detector = None
+            self._landmarks = None
+            self._pain_ensemble = None
+            self.device = "cpu"
+            # Releasing the model references before empty_cache is important on
+            # Windows where CUDA allocations can otherwise remain resident.
+            gc.collect()
+            try:
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            except Exception:  # CUDA cleanup is best-effort only.
+                pass
+        return True
+
     def inspect_quality(self, image: Image.Image) -> VisionQualityAssessment:
         """Run real SSD cat-face detection + verifier + 48-landmark pose/visibility check."""
         rgb = ImageOps.exif_transpose(image).convert("RGB")
@@ -1588,9 +1627,18 @@ class LocalVisionProvider:
                 if source.width < 1 or source.height < 1 or source.width * source.height > MAX_IMAGE_PIXELS:
                     raise ValueError("image dimensions out of bounds")
                 source.load()
-                return self.analyze_image(source)
+                # Persist a display-oriented pixel surface before closing the
+                # source.  The same coordinates are later returned to the web
+                # overlay, whose Image decoder also renders EXIF orientation.
+                image = ImageOps.exif_transpose(source).convert("RGB")
         except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
             raise ValueError(f"invalid image bytes: {exc}") from exc
+        try:
+            return self.analyze_image(image)
+        except RuntimeError as exc:
+            if not self._fallback_to_cpu_after_oom(exc):
+                raise
+            return self.analyze_image(image)
 
 
 def get_local_vision_provider(

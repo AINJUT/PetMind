@@ -181,10 +181,12 @@ async function loadMore() {
 }
 async function pmLoadTrends() {
   if (!state.cat || typeof api.getTrends !== "function") return;
-  const catId = state.cat.id, days = pmRange === "all" ? 90 : pmRange;
+  // `0` is the API's explicit all-history trend range; it is intentionally
+  // distinct from the 90-day view so the "全部" control changes the chart too.
+  const catId = state.cat.id, days = pmRange === "all" ? 0 : pmRange;
   try {
     const data = await api.getTrends(catId, days);
-    if (state.cat?.id === catId && (pmRange === "all" ? 90 : pmRange) === days) { pmTrendData = data; if (page === "records") render(); }
+    if (state.cat?.id === catId && (pmRange === "all" ? 0 : pmRange) === days) { pmTrendData = data; if (page === "records") render(); }
   } catch (error) { if (page === "records") toast(err(error)); }
 }
 async function pmLoadSettings() {
@@ -360,7 +362,7 @@ function pmHistoryList(showMore = false, limit = 0) {
 function pmTrendEmptyReason(days) {
   const real = state.records.some(row => !isDemo(row) && row.status === "succeeded");
   const demo = state.records.some(row => isDemo(row));
-  const label = days === "all" ? "近 90 日" : `近 ${days} 日`;
+  const label = days === "all" ? "全部时间" : `近 ${days} 日`;
   if (real) return {title:`${label}暂无可绘制记录`,body:"可切换到更长的时间范围，或在相近光线下继续定期观察。"};
   if (demo) return {title:"演示记录不计入趋势",body:"演示结果不会进入疼痛风险趋势与个体基线，以免被误读为真实健康变化。"};
   return {title:"还没有可绘制的观察",body:"完成第一次健康观察后，这里会显示连续变化曲线与个体基线。"};
@@ -374,7 +376,7 @@ function pmTrendSection() {
   const empty = !real || (data && !plotted.length) ? pmTrendEmptyReason(pmRange) : null;
   const chart = empty ? pmEmpty(empty.title,empty.body,"",true) : data ? UI.trendChart({points,width:760,height:260,baseline:baseline?.ready ? {mean:baseline.mean_pain_score,high:Number(baseline.mean_pain_score) + Number(baseline.deviation_delta || 0)} : null,catName:state.cat?.name}) : `<div class="pm-skeleton pm-skeleton--text"></div><div class="pm-skeleton pm-skeleton--text"></div>`;
   const baselineUI = !empty && baseline ? baseline.ready ? UI.baselineDeviation({catName:state.cat?.name,baselineMean:baseline.mean_pain_score,baselineHigh:Number(baseline.mean_pain_score || 0) + Number(baseline.deviation_delta || 0),today:baseline.latest_pain_score}) : UI.baselineProgress({count:baseline.valid_low_risk_count,target:10,catName:state.cat?.name}) : "";
-  return `<section class="pm-card pm-records-trend"><div class="pm-card__head"><div><h2 class="pm-card__title">疼痛风险趋势</h2><p class="pm-card__sub">${pmRange === "all" ? "图表显示近 90 日；下方列表包含全部记录。" : "仅纳入真实、成功且质量合格的观察。"}</p></div></div><div id="trend-chart" class="pm-trend${empty ? " pm-trend--empty" : ""}">${chart}</div>${empty ? "" : UI.trendLegend ? UI.trendLegend({baseline:baseline?.ready}) : ""}${baselineUI ? `<div class="pm-records-baseline">${baselineUI}</div>` : ""}</section>`;
+  return `<section class="pm-card pm-records-trend"><div class="pm-card__head"><div><h2 class="pm-card__title">疼痛风险趋势</h2><p class="pm-card__sub">${pmRange === "all" ? "图表与下方列表均包含全部历史记录。" : "仅纳入真实、成功且质量合格的观察。"}</p></div></div><div id="trend-chart" class="pm-trend${empty ? " pm-trend--empty" : ""}">${chart}</div>${empty ? "" : UI.trendLegend ? UI.trendLegend({baseline:baseline?.ready}) : ""}${baselineUI ? `<div class="pm-records-baseline">${baselineUI}</div>` : ""}</section>`;
 }
 function pmRecordsPage() {
   if (!state.cat) return pmTop("记录","健康观察记录与连续趋势。") + pmEmpty("还没有猫咪档案","先在「观察」中给猫咪起个名字，就可以开始记录。",`<button class="pm-btn pm-btn--primary pm-btn--sm" data-go="today">去观察</button>`);
