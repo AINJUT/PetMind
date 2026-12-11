@@ -301,17 +301,18 @@ def list_analyses_query(user: User, cat_id: Optional[str] = None, status_value: 
 
 
 def trend_query(user: User, cat_id: str, days: int):
-    return (
-        select(Analysis)
-        .where(
-            Analysis.user_id == user.id,
-            Analysis.cat_id == cat_id,
-            Analysis.status == AnalysisStatus.succeeded,
-            Analysis.simulated.is_(False),
-            Analysis.pain_score.is_not(None),
-            Analysis.risk_level.is_not(None),
-            Analysis.confidence.is_not(None),
-            Analysis.created_at >= utcnow() - timedelta(days=days),
-        )
-        .order_by(Analysis.created_at.asc())
+    filters = (
+        Analysis.user_id == user.id,
+        Analysis.cat_id == cat_id,
+        Analysis.status == AnalysisStatus.succeeded,
+        Analysis.simulated.is_(False),
+        Analysis.pain_score.is_not(None),
+        Analysis.risk_level.is_not(None),
+        Analysis.confidence.is_not(None),
     )
+    # `0` is the explicit all-history range.  It must not be converted to a
+    # zero-day cutoff: the UI's "全部" control is a true trend range, not just
+    # an unfiltered history list below a 90-day chart.
+    if days > 0:
+        filters += (Analysis.created_at >= utcnow() - timedelta(days=days),)
+    return select(Analysis).where(*filters).order_by(Analysis.created_at.asc())

@@ -1,6 +1,7 @@
 """PRD V1 contract coverage for the Wave 1 backend completion."""
 
 from decimal import Decimal
+from datetime import timedelta
 from io import BytesIO
 import hashlib
 
@@ -8,9 +9,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from image_data import TEST_JPEG
-from petmind.database import Base, engine
+from petmind.database import Base, SessionLocal, engine
 from petmind.main import app
-from petmind.models import utcnow
+from petmind.models import Analysis, utcnow
 from petmind.schemas import TELEMETRY_EVENT_NAMES
 
 
@@ -142,6 +143,28 @@ def test_prd_fgs_feedback_home_and_baseline_trends():
         assert items[owner_cat["id"]]["today_risk_level"] == "low"
         assert items[owner_cat["id"]]["recent_7d_points"]
         assert items[another["id"]]["observed_today"] is False
+
+
+def test_all_time_trend_includes_records_older_than_ninety_days():
+    """The 记录 "全部" range must change the chart query, not only the list filter."""
+    with TestClient(app) as client:
+        headers = auth(client)
+        owner_cat = cat(client, headers)
+        old = completed_analysis(client, headers, owner_cat["id"], "all-history-old", "0.10")
+        recent = completed_analysis(client, headers, owner_cat["id"], "all-history-recent", "0.20")
+        with SessionLocal() as db:
+            db.get(Analysis, old["id"]).created_at = utcnow() - timedelta(days=120)
+            db.commit()
+
+        ninety_days = client.get(f"/api/v1/cats/{owner_cat['id']}/trends?days=90", headers=headers)
+        assert ninety_days.status_code == 200
+        assert [point["analysis_id"] for point in ninety_days.json()["points"]] == [recent["id"]]
+
+        all_time = client.get(f"/api/v1/cats/{owner_cat['id']}/trends?days=0", headers=headers)
+        assert all_time.status_code == 200
+        assert all_time.json()["days"] == 0
+        assert [point["analysis_id"] for point in all_time.json()["points"]] == [old["id"], recent["id"]]
+        assert client.get(f"/api/v1/cats/{owner_cat['id']}/trends?days=1", headers=headers).status_code == 422
 
 
 def test_prd_telemetry_north_star_and_privacy_deletion():

@@ -156,6 +156,91 @@ def test_capabilities_exposes_rich_local_vision_fields(monkeypatch):
         assert data["face_analysis"]["observation"]["external_processing"] is False
 
 
+def test_local_vision_uses_display_oriented_coordinates_for_exif_portrait(monkeypatch):
+    """EXIF-rotated images return overlay coordinates in the browser display space."""
+    import petmind.ai.local_vision as local_vision
+
+    provider = LocalVisionProvider(device="cpu")
+    box = (8, 12, 72, 108)
+    landmarks = [[15.0 + (index % 8) * 6.0, 25.0 + (index // 8) * 12.0] for index in range(48)]
+    points = [[round((x - box[0]) / (box[2] - box[0]), 5), round((y - box[1]) / (box[3] - box[1]), 5)] for x, y in landmarks]
+
+    class Detector:
+        def detect(self, image):
+            assert image.size == (80, 120)
+            return [local_vision.DetectedFace(box, 0.91, 0.87)]
+
+    class LandmarkModel:
+        def predict(self, image, detected_box):
+            assert image.size == (80, 120)
+            assert detected_box == box
+            return landmarks, points
+
+    class PainModel:
+        tier = "v3"
+        model_version = "pain-v3-exif-test"
+        dataset_version = "cat-pain-exif-test"
+
+        def predict(self, image, detected_box, predicted_landmarks):
+            assert image.size == (80, 120)
+            assert detected_box == box
+            assert predicted_landmarks.shape == (48, 2)
+            return {
+                "abstained": False,
+                "pain_probability": 0.18,
+                "risk_level": "low",
+                "confidence": 0.88,
+                "member_probabilities": [0.18],
+                "disagreement": 0.0,
+            }
+
+    provider._detector = Detector()
+    provider._landmarks = LandmarkModel()
+    provider._pain_ensemble = PainModel()
+    monkeypatch.setattr(local_vision, "_crop_quality_issue", lambda _: None)
+    monkeypatch.setattr(local_vision, "_is_clearly_turned", lambda _: False)
+
+    raw = BytesIO()
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (120, 80), (130, 120, 110)).save(raw, format="JPEG", exif=exif)
+    result = provider.analyze(raw.getvalue())
+
+    assert result["status"] == "succeeded"
+    localization = result["automatic_localization"]
+    assert (localization["image_width"], localization["image_height"]) == (80, 120)
+    assert localization["bbox"] == list(box)
+    assert localization["landmarks"] == landmarks
+    assert localization["points"] == points
+
+
+def test_local_vision_retries_once_on_cuda_oom_with_a_clean_cpu_pipeline(monkeypatch):
+    provider = LocalVisionProvider(device="cpu")
+    provider.device = "cuda"
+    provider._detector = object()
+    provider._landmarks = object()
+    provider._pain_ensemble = object()
+    attempts = []
+
+    def analyze_once(image):
+        attempts.append(provider.device)
+        if len(attempts) == 1:
+            raise RuntimeError("CUDA out of memory. Tried to allocate 1.00 MiB")
+        assert image.mode == "RGB"
+        return {"status": "succeeded", "simulated": False}
+
+    monkeypatch.setattr(provider, "analyze_image", analyze_once)
+    raw = BytesIO()
+    Image.new("RGB", (64, 64), "white").save(raw, format="JPEG")
+
+    assert provider.analyze(raw.getvalue())["status"] == "succeeded"
+    assert attempts == ["cuda", "cpu"]
+    assert provider.device == "cpu"
+    assert provider._detector is None
+    assert provider._landmarks is None
+    assert provider._pain_ensemble is None
+
+
 def test_local_vision_e2e_api_flow_with_stub_provider_updates_trends_and_home_summary(monkeypatch):
     """Deterministic fast E2E test verifying worker + API + automatic_localization + visual_cues + trends + home-summary."""
     local_settings = Settings(

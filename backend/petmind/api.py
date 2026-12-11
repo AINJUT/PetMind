@@ -866,12 +866,12 @@ def _individual_baseline(db: Session, user: User, cat_id: str) -> BaselineOut:
 @router.get("/cats/{cat_id}/trend", response_model=TrendOut, include_in_schema=False)
 def get_trend(
     cat_id: str,
-    days: int = Query(default=30, ge=1, le=365),
+    days: int = Query(default=30, ge=0, le=365),
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
-    if days not in (7, 30, 90):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="days must be 7, 30 or 90")
+    if days not in (0, 7, 30, 90):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="days must be 0 (all), 7, 30 or 90")
     owned_cat(db, user, cat_id)
     analyses = list(db.scalars(trend_query(user, cat_id, days)))
     return TrendOut(
