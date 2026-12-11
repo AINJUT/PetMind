@@ -70,6 +70,14 @@ def main():
         env=dict(os.environ)
         env.update(PETMIND_DATABASE_URL=settings.database_url,PETMIND_RATE_LIMIT_BACKEND='memory',PETMIND_PUBLIC_API_BASE_URL=f'http://127.0.0.1:{args.api_port}',PETMIND_CORS_ORIGINS=f'http://127.0.0.1:{args.web_port},http://localhost:{args.web_port}')
         env['PETMIND_LOCAL_BROWSE_ONLY']='true' if args.browse_only else 'false'
+        # Keep a Windows local stack useful without cloud credentials. The
+        # contract demo is explicit about simulation and never claims to be a
+        # clinical result.
+        using_contract_demo = settings.analysis_provider == 'demo' or (
+            settings.analysis_provider == 'multimodal' and not settings.multimodal_ready
+        )
+        if using_contract_demo:
+            env['PETMIND_ANALYSIS_PROVIDER'] = 'demo'
         # A failed migration prevents any service from starting.
         subprocess.run([sys.executable,'-m','alembic','upgrade','head'],cwd=BACKEND,env=env,check=True)
         commands=[('API',[sys.executable,'-m','uvicorn','petmind.main:app','--host','127.0.0.1','--port',str(args.api_port)],BACKEND),
@@ -84,6 +92,8 @@ def main():
         if args.browse_only:print('当前仅浏览模式，未启动观察与清理Worker，不能处理新的评分任务。',flush=True)
         print('SQLite测试模式。关闭此终端或按Ctrl+C会停止本次启动的全部服务。',flush=True)
         if not settings.multimodal_ready or settings.analysis_provider!='multimodal':print('AI观察尚未配置，请在后台配置后重启。当前不会生成真实观察评分。',flush=True)
+        if using_contract_demo:
+            print('Contract-demo provider active: every result is marked simulated=true and is not a clinical observation.',flush=True)
         if args.smoke:return 0
         while True:
             for name,child in children:

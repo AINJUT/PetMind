@@ -145,7 +145,7 @@ def test_full_observation_flow_and_user_isolation():
         trend = client.get("/api/v1/cats/{}/trend?days=30".format(cat["id"]), headers=headers)
         assert trend.status_code == 200
         assert len(trend.json()["points"]) == 1
-        assert trend.json()["baseline"]["status"] == "not_enabled"
+        assert trend.json()["baseline"]["status"] == "collecting"
 
 
 def test_analysis_cursor_paginates_same_timestamp_without_skipping():
@@ -237,7 +237,7 @@ def test_unable_result_has_no_fgs_or_pain_conclusion():
         )
         assert response.status_code == 200
         payload = response.json()
-        assert payload["risk_level"] is None
+        assert payload["risk_level"] == "unable"
         assert payload["pain_score"] is None
         assert payload["fgs"] is None
 
