@@ -17,7 +17,7 @@ from .landmark_preview import predict_preview, preview_capability
 from .config import get_settings
 from .cleanup import enqueue_storage_deletions
 from .database import get_db
-from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, Session as AuthSession, UsageScope, User, UserKind, WorkerHeartbeat, utcnow
+from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, RiskLevel, Session as AuthSession, TelemetryEvent, UsageScope, User, UserKind, WorkerHeartbeat, utcnow
 from .observability import dependency_status, metrics_text
 from .rate_limit import analysis_rate_limit, auth_rate_limit, provider_callback_rate_limit
 from .provider_auth import verify_provider_callback
@@ -36,6 +36,7 @@ from .schemas import (
     FeedbackIn,
     FeedbackOut,
     HomeSummaryOut,
+    HomeSummaryListOut,
     LoginIn,
     MediaCompleteIn,
     MediaOut,
@@ -48,6 +49,12 @@ from .schemas import (
     SessionTokensOut,
     TrendOut,
     TrendPoint,
+    QualityGateOut,
+    TelemetryEventIn,
+    TelemetryEventOut,
+    TelemetrySummaryOut,
+    TELEMETRY_EVENT_NAMES,
+    BaselineOut,
 )
 from .security import (
     AuthContext,
@@ -73,6 +80,7 @@ from .services import (
     trend_query,
 )
 from .storage import LocalStorageProvider, get_storage, valid_image_bytes, verify_local_download_token
+from .quality_gate import inspect_image
 
 
 router = APIRouter(prefix="/api/v1")
@@ -199,7 +207,6 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
     if get_settings().pilot_enabled:
         from .pilot_access import claim_invite
         claim_invite(db,user,body.invite_code,utcnow())
-        user.training_consent=True;user.training_consent_at=utcnow()
     auth_session, access_token, refresh_token = issue_session(db, user, request.headers.get("user-agent"))
     return token_output(user, auth_session, access_token, refresh_token)
 
@@ -236,7 +243,6 @@ def upgrade_guest(
     if get_settings().pilot_enabled:
         from .pilot_access import claim_invite
         claim_invite(db,auth.user,body.invite_code,utcnow())
-        if auth.user.training_consent_at is None:auth.user.training_consent=True;auth.user.training_consent_at=utcnow()
     auth.user.password_hash = hash_password(body.password)
     auth.session.revoked_at = utcnow()
     db.flush()
@@ -321,6 +327,50 @@ def delete_account(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/events", response_model=TelemetryEventOut, status_code=status.HTTP_201_CREATED)
+def track_event(body: TelemetryEventIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if body.cat_id:
+        owned_cat(db, user, body.cat_id)
+    if body.analysis_id:
+        analysis = owned_analysis(db, user, body.analysis_id)
+        if body.cat_id and analysis.cat_id != body.cat_id:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="analysis does not belong to cat_id")
+    event = TelemetryEvent(
+        user_id=user.id,
+        cat_id=body.cat_id,
+        analysis_id=body.analysis_id,
+        event_name=body.event_name,
+        event_metadata=body.metadata,
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+@router.get("/events/summary", response_model=TelemetrySummaryOut)
+def event_summary(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    rows = db.execute(
+        select(TelemetryEvent.event_name, func.count(TelemetryEvent.id))
+        .where(TelemetryEvent.user_id == user.id)
+        .group_by(TelemetryEvent.event_name)
+    ).all()
+    counts = {name: 0 for name in TELEMETRY_EVENT_NAMES}
+    counts.update({name: count for name, count in rows})
+    weekly_valid = db.scalar(
+        select(func.count()).select_from(Analysis).where(
+            Analysis.user_id == user.id,
+            Analysis.status == AnalysisStatus.succeeded,
+            Analysis.simulated.is_(False),
+            Analysis.quality_score >= 60,
+            Analysis.pain_score.is_not(None),
+            Analysis.risk_level.in_((RiskLevel.low, RiskLevel.medium, RiskLevel.high)),
+            Analysis.created_at >= utcnow() - timedelta(days=7),
+        )
+    )
+    return TelemetrySummaryOut(counts=counts, weekly_valid_health_observations=weekly_valid or 0)
+
+
 @router.post("/cats", response_model=CatOut, status_code=status.HTTP_201_CREATED)
 def create_cat(body: CatCreate, db: Session = Depends(get_db), user: User = Depends(current_user)):
     cat = Cat(user_id=user.id, **body.model_dump())
@@ -345,6 +395,8 @@ def update_cat(cat_id: str, body: CatUpdate, db: Session = Depends(get_db), user
     cat = owned_cat(db, user, cat_id)
     for key, value in body.model_dump(exclude_unset=True).items():
         setattr(cat, key, value)
+    if cat.birth_date is None and cat.age_months is None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="birth_date or age_months is required")
     db.commit()
     db.refresh(cat)
     return cat
@@ -372,6 +424,46 @@ def create_media_reservation(body: MediaReserveIn, db: Session = Depends(get_db)
 @router.get("/media/{media_id}", response_model=MediaOut)
 def get_media(media_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     return owned_media(db, user, media_id)
+
+
+@router.post("/media/quality-check", response_model=QualityGateOut, dependencies=[Depends(analysis_rate_limit)])
+async def quality_check(request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Run the local, deterministic pre-analysis image quality gate.
+
+    The endpoint accepts either raw image bytes (``Content-Type: image/*``), a
+    JSON ``{"media_id": "..."}`` reference to an uploaded image, or JSON
+    ``{"image_base64": "..."}`` for clients that cannot send raw bytes.
+    """
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
+    raw: bytes
+    if content_type == "application/json":
+        try:
+            payload = await request.json()
+        except (ValueError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="invalid quality-check JSON") from exc
+        media_id = payload.get("media_id") if isinstance(payload, dict) else None
+        if media_id:
+            media = owned_media(db, user, media_id)
+            if media.status != MediaStatus.uploaded:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media upload is not complete")
+            try:
+                raw = get_storage().read_bytes(media)
+            except Exception as exc:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media cannot be read") from exc
+        elif isinstance(payload, dict) and isinstance(payload.get("image_base64"), str):
+            try:
+                raw = base64.b64decode(payload["image_base64"], validate=True)
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="invalid image_base64") from exc
+        else:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="media_id or image_base64 is required")
+    else:
+        raw = await request.body()
+    if not raw:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="image bytes are required")
+    if len(raw) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="image is too large")
+    return QualityGateOut(**inspect_image(raw).as_dict())
 
 
 @router.get("/media/{media_id}/image")
@@ -442,19 +534,75 @@ async def upload_local_media(media_id: str, upload_token: str, request: Request,
 @router.post("/media/{media_id}/complete", response_model=MediaOut)
 def complete_presigned_media(media_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     media = owned_media(db, user, media_id)
+    from .security import as_aware
+    now = utcnow()
     if media.status == MediaStatus.deleted:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media was deleted")
-    if not get_storage().verify_uploaded(media):
+    if media.expires_at and as_aware(media.expires_at) <= now:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="image_expired")
+    if media.status == MediaStatus.reserved and as_aware(media.created_at) + timedelta(seconds=900) <= now:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="upload reservation expired")
+    user_id = user.id
+    initial_status = media.status
+    verify_target = MediaAsset(
+        id=media.id,
+        user_id=media.user_id,
+        cat_id=media.cat_id,
+        object_key=media.object_key,
+        content_type=media.content_type,
+        byte_size=media.byte_size,
+        sha256=media.sha256,
+    )
+    # Release read transaction before potentially slow storage verification I/O
+    # so concurrent deletes/expiries are observed atomically below.
+    db.rollback()
+    if not get_storage().verify_uploaded(verify_target):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="object storage upload is not complete or does not match")
-    media.status = MediaStatus.uploaded
-    media.uploaded_at = media.uploaded_at or utcnow()
-    if get_settings().pilot_enabled:
-        from .retention import schedule_retention
-        schedule_retention(db,media,media.uploaded_at)
-    media.upload_token_hash = None
-    db.commit()
-    db.refresh(media)
-    return media
+    completed_at = utcnow()
+    if initial_status == MediaStatus.reserved:
+        updated = db.execute(
+            update(MediaAsset)
+            .where(
+                MediaAsset.id == media_id,
+                MediaAsset.user_id == user_id,
+                MediaAsset.status == MediaStatus.reserved,
+                MediaAsset.created_at > completed_at - timedelta(seconds=900),
+                or_(MediaAsset.expires_at.is_(None), MediaAsset.expires_at > completed_at),
+            )
+            .values(
+                status=MediaStatus.uploaded,
+                uploaded_at=completed_at,
+                upload_token_hash=None,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if not updated.rowcount:
+            db.rollback()
+            current = db.get(MediaAsset, media_id)
+            if not current or current.user_id != user_id:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="media not found")
+            if current.status == MediaStatus.deleted:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media was deleted")
+            if current.expires_at and as_aware(current.expires_at) <= completed_at:
+                raise HTTPException(status_code=status.HTTP_410_GONE, detail="image_expired")
+            if current.status == MediaStatus.uploaded:
+                return current
+            raise HTTPException(status_code=status.HTTP_410_GONE, detail="upload reservation expired")
+        current = db.get(MediaAsset, media_id)
+        if get_settings().pilot_enabled and current is not None:
+            from .retention import schedule_retention
+            schedule_retention(db, current, current.uploaded_at)
+        db.commit()
+        db.refresh(current)
+        return current
+    current = db.get(MediaAsset, media_id)
+    if not current or current.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="media not found")
+    if current.status == MediaStatus.deleted:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media was deleted")
+    if current.expires_at and as_aware(current.expires_at) <= completed_at:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="image_expired")
+    return current
 
 
 @router.post("/media/{media_id}/landmarks", response_model=LandmarkPreviewOut,
@@ -569,7 +717,47 @@ def put_feedback(
     return save_feedback(db, owned_analysis(db, user, analysis_id), body)
 
 
-@router.get("/cats/{cat_id}/trend", response_model=TrendOut)
+def _individual_baseline(db: Session, user: User, cat_id: str) -> BaselineOut:
+    valid = list(db.scalars(
+        select(Analysis).where(
+            Analysis.user_id == user.id,
+            Analysis.cat_id == cat_id,
+            Analysis.status == AnalysisStatus.succeeded,
+            Analysis.simulated.is_(False),
+            Analysis.quality_score >= 60,
+            Analysis.risk_level == RiskLevel.low,
+            Analysis.pain_score.is_not(None),
+        ).order_by(Analysis.created_at.asc())
+    ))
+    count = len(valid)
+    if count < 10:
+        return BaselineOut(
+            ready=False,
+            valid_low_risk_count=count,
+            mean_pain_score=None,
+            status="collecting",
+            message="已积累 {}/10 次高质量低风险记录，达到 10 次后自动建立个体基线".format(count),
+        )
+    mean = sum((item.pain_score for item in valid), start=0) / count
+    latest = valid[-1].pain_score
+    delta = latest - mean
+    elevated = delta > 0
+    return BaselineOut(
+        ready=True,
+        valid_low_risk_count=count,
+        mean_pain_score=mean,
+        latest_pain_score=latest,
+        deviation_delta=delta,
+        status="elevated" if elevated else "normal",
+        message=(
+            "本次有效观察高于该猫历史低风险均值，建议结合连续记录关注变化。"
+            if elevated else "本次有效观察未高于该猫历史低风险均值。"
+        ),
+    )
+
+
+@router.get("/cats/{cat_id}/trends", response_model=TrendOut)
+@router.get("/cats/{cat_id}/trend", response_model=TrendOut, include_in_schema=False)
 def get_trend(
     cat_id: str,
     days: int = Query(default=30, ge=1, le=365),
@@ -593,12 +781,12 @@ def get_trend(
             )
             for item in analyses
         ],
+        baseline=_individual_baseline(db, user, cat_id),
     )
 
 
-@router.get("/cats/{cat_id}/home-summary", response_model=HomeSummaryOut)
-def get_home_summary(cat_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    owned_cat(db, user, cat_id)
+def _home_summary_for_cat(db: Session, user: User, cat: Cat) -> HomeSummaryOut:
+    cat_id = cat.id
     terminal = (AnalysisStatus.succeeded, AnalysisStatus.unable)
     latest = db.scalar(
         select(Analysis)
@@ -624,13 +812,34 @@ def get_home_summary(cat_id: str, db: Session = Depends(get_db), user: User = De
         )
     )
     observed_dates = {value.date() for value in successful}
+    recent = list(db.scalars(trend_query(user, cat_id, 7)))
     return HomeSummaryOut(
         cat_id=cat_id,
+        cat=cat,
         observed_today=today in observed_dates,
+        today_risk_level=latest.risk_level if latest and latest.created_at.date() == today else None,
+        latest_observation_at=latest.completed_at if latest else None,
+        recent_7d_points=[
+            TrendPoint(
+                analysis_id=item.id, observed_at=item.created_at, pain_score=item.pain_score,
+                risk_level=item.risk_level, confidence=item.confidence,
+            ) for item in recent
+        ],
         latest_analysis=latest,
         total_observations=total or 0,
         observed_days_last_7=len(observed_dates),
     )
+
+
+@router.get("/home-summary", response_model=HomeSummaryListOut)
+def get_home_summary_all(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    cats = list(db.scalars(select(Cat).where(Cat.user_id == user.id).order_by(Cat.created_at.asc())))
+    return HomeSummaryListOut(cats=[_home_summary_for_cat(db, user, cat) for cat in cats])
+
+
+@router.get("/cats/{cat_id}/home-summary", response_model=HomeSummaryOut)
+def get_home_summary(cat_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    return _home_summary_for_cat(db, user, owned_cat(db, user, cat_id))
 
 
 @internal_router.get(

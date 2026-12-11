@@ -49,17 +49,22 @@ class RiskLevel(str, enum.Enum):
     low = "low"
     medium = "medium"
     high = "high"
+    unable = "unable"
 
 
 class FeedbackAgreement(str, enum.Enum):
     agree = "agree"
     disagree = "disagree"
+    unsure = "unsure"
+    # Retained to deserialize records written by the earlier API contract.
     uncertain = "uncertain"
 
 
 class VetVisit(str, enum.Enum):
     no = "no"
     yes = "yes"
+    skip = "skip"
+    # Retained to deserialize records written by the earlier API contract.
     undisclosed = "undisclosed"
 
 
@@ -98,7 +103,11 @@ class Cat(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(80))
     sex: Mapped[str] = mapped_column(String(20))
-    birth_date: Mapped[date] = mapped_column(Date)
+    # A new owner can know an approximate age without knowing an exact birthday.
+    # At least one of birth_date/age_months is enforced at the API boundary so
+    # older records and imports remain compatible.
+    birth_date: Mapped[Optional[date]] = mapped_column(Date)
+    age_months: Mapped[Optional[int]] = mapped_column(Integer)
     breed: Mapped[Optional[str]] = mapped_column(String(100))
     coat_color: Mapped[Optional[str]] = mapped_column(String(60))
     coat_length: Mapped[Optional[str]] = mapped_column(String(20))
@@ -235,6 +244,23 @@ class Feedback(Base):
     understands_result: Mapped[Optional[bool]] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class TelemetryEvent(Base):
+    """Product telemetry deliberately separated from clinical observations.
+
+    The table stores only the product event and optional, user-scoped context;
+    no image bytes or model output are copied into telemetry metadata.
+    """
+
+    __tablename__ = "telemetry_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cat_id: Mapped[Optional[str]] = mapped_column(ForeignKey("cats.id", ondelete="SET NULL"), index=True)
+    analysis_id: Mapped[Optional[str]] = mapped_column(ForeignKey("analyses.id", ondelete="SET NULL"), index=True)
+    event_name: Mapped[str] = mapped_column(String(64), index=True)
+    event_metadata: Mapped[Optional[dict]] = mapped_column("metadata", JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class StorageDeletionJob(Base):

@@ -14,7 +14,7 @@
     }
     readTokens() { try { return JSON.parse(localStorage.getItem(TOKEN_KEY)) || null; } catch (_) { return null; } }
     saveTokens(tokens) { this.tokens = tokens; tokens ? localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens)) : localStorage.removeItem(TOKEN_KEY); }
-    async ensureSession() {
+    async ensureSession({ createGuest = true } = {}) {
       if (this.tokens?.access_token) {
         try { await this.request("/api/v1/cats", {}, false); return this.tokens; }
         catch (error) { if (error.status !== 401) throw error; }
@@ -27,8 +27,8 @@
           this.saveTokens(null);
         }
       }
-      const tokens = await this.request("/api/v1/sessions/guest", { method: "POST" }, false);
-      this.saveTokens(tokens); return tokens;
+      if (!createGuest) return null;
+      return this.guest();
     }
     async refresh() {
       if (this.refreshPromise) return this.refreshPromise;
@@ -72,12 +72,21 @@
       return response.status === 204 ? null : responseType === "blob" ? response.blob() : response.json();
     }
     cats() { return this.request("/api/v1/cats"); }
+    async guest() {
+      const tokens = await this.request("/api/v1/sessions/guest", { method: "POST" }, false);
+      this.saveTokens(tokens);
+      return tokens;
+    }
+    getCat(id) { return this.request(`/api/v1/cats/${id}`); }
     capabilities() { return this.request("/api/v1/capabilities", {}, false); }
     normalizeCat(body) {
-      return { ...body,
-        coat_color: body.coat_color || null,
-        coat_length: body.coat_length || null,
-        neutered: body.neutered === "yes" ? true : body.neutered === "no" ? false : null };
+      const normalized = { ...body };
+      if (Object.prototype.hasOwnProperty.call(body, "coat_color")) normalized.coat_color = body.coat_color || null;
+      if (Object.prototype.hasOwnProperty.call(body, "coat_length")) normalized.coat_length = body.coat_length || null;
+      if (Object.prototype.hasOwnProperty.call(body, "neutered")) {
+        normalized.neutered = body.neutered === "yes" ? true : body.neutered === "no" ? false : body.neutered;
+      }
+      return normalized;
     }
     createCat(body) { return this.request("/api/v1/cats", { method: "POST", body: JSON.stringify(this.normalizeCat(body)) }); }
     updateCat(id, body) { return this.request(`/api/v1/cats/${id}`, { method: "PATCH", body: JSON.stringify(this.normalizeCat(body)) }); }
@@ -85,7 +94,9 @@
     consents() { return this.request("/api/v1/me/consents"); }
     updateConsent(value) { return this.request("/api/v1/me/consents", { method: "PATCH", body: JSON.stringify({ training_consent: value }) }); }
     summary(catId) { return this.request(`/api/v1/cats/${catId}/home-summary`); }
-    trend(catId, days) { return this.request(`/api/v1/cats/${catId}/trend?days=${days}`); }
+    homeSummary() { return this.request("/api/v1/home-summary"); }
+    getTrends(catId, days = 30) { return this.request(`/api/v1/cats/${catId}/trends?days=${days}`); }
+    trend(catId, days) { return this.getTrends(catId, days); }
     analyses(catId, cursor = "", state = "") {
       const query = new URLSearchParams({ cat_id: catId, limit: "100" });
       if (cursor) query.set("cursor", cursor); if (state) query.set("status", state);
@@ -94,11 +105,60 @@
     mediaImage(id) { return this.request(`/api/v1/media/${id}/image`, {responseType: "blob"}); }
     exportObservation(id) { return this.request(`/api/v1/analyses/${id}/export`); }
     analysis(id) { return this.request(`/api/v1/analyses/${id}`); }
-    feedback(id, body) { const payload = { ...body, note: body.note ?? body.notes ?? null }; delete payload.notes; return this.request(`/api/v1/analyses/${id}/feedback`, { method: "PUT", body: JSON.stringify(payload) }); }
+    feedback(id, body) {
+      const payload = { ...body, note: body.note ?? body.notes ?? null, vet_visit: body.vet_visit ?? "skip" };
+      delete payload.notes;
+      return this.request(`/api/v1/analyses/${id}/feedback`, { method: "PUT", body: JSON.stringify(payload) });
+    }
+    qualityCheck(input) {
+      if (typeof input === "string") {
+        return this.request("/api/v1/media/quality-check", { method: "POST", body: JSON.stringify({ media_id: input }) });
+      }
+      if (input instanceof Blob) {
+        return this.request("/api/v1/media/quality-check", {
+          method: "POST", headers: { "Content-Type": input.type || "image/jpeg" }, body: input,
+        });
+      }
+      throw new TypeError("qualityCheck expects a media ID or image Blob/File");
+    }
+    trackEvent(event_name, { cat_id = null, analysis_id = null, metadata = null } = {}) {
+      return this.request("/api/v1/events", { method: "POST", body: JSON.stringify({ event_name, cat_id, analysis_id, metadata }) });
+    }
+    getEventsSummary() { return this.request("/api/v1/events/summary"); }
     async deleteAnalysis(item) {
       await this.request(`/api/v1/analyses/${item.id}`, { method: "DELETE" });
       // The backend transaction queues both the original and training copies.
     }
+    reserveMedia(file, catId, externalProcessing = false, trainingAllowed = false) {
+      return this.createReservation(file, catId, externalProcessing, trainingAllowed);
+    }
+    async createReservation(file, catId, externalProcessing = false, trainingAllowed = false) {
+      const bytes = await file.arrayBuffer();
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+      return this.request("/api/v1/media/reservations", { method: "POST", body: JSON.stringify({
+        cat_id: catId, content_type: file.type || "image/jpeg", byte_size: file.size, sha256,
+        usage_scope: trainingAllowed ? "training_opt_in" : "analysis_only",
+        training_policy_version: trainingAllowed ? "pilot-training-v1" : undefined,
+        consent_granted: true,
+        policy_version: externalProcessing ? "vision-external-v1" : "P0-2026-09",
+        consent_source: "web",
+      }) });
+    }
+    async uploadReservedMedia(media, file) {
+      const upload = await fetch(media.upload.url, {
+        method: media.upload.method, headers: new Headers(media.upload.headers || {}), body: file,
+      });
+      if (!upload.ok) throw new APIError("照片上传失败", upload.status, await upload.text());
+      return this.request("/api/v1/media/" + media.id + "/complete", { method: "POST" });
+    }
+    submitAnalysis({ catId, mediaId, scenario, forceReanalysis = false }) {
+      const payload = { cat_id: catId, media_id: mediaId, client_request_id: crypto.randomUUID() };
+      if (forceReanalysis) payload.force_reanalysis = true;
+      if (scenario) payload.demo_scenario = scenario;
+      return this.request("/api/v1/analyses", { method: "POST", body: JSON.stringify(payload) });
+    }
+    deleteMedia(id) { return this.request(`/api/v1/media/${id}`, { method: "DELETE" }); }
     async uploadMedia(file, catId, externalProcessing = false, trainingAllowed = false) {
       const bytes = await file.arrayBuffer();
       const hash = await crypto.subtle.digest("SHA-256", bytes);
