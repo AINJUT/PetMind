@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session, selectinload
 from .ai import AnalysisProvider
 from .config import get_settings
 from .fgs_rubric import MARKER_VERSION
-from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, Feedback, FGSResult, MediaAsset, MediaStatus, User, new_id, utcnow
+from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, Feedback, FGSResult, MediaAsset, MediaStatus, RiskLevel, User, new_id, utcnow
+from .quality_gate import QUALITY_DIMENSIONS, inspect_image
 from .security import hash_token
 from .schemas import AnalysisCreate, FeedbackIn, MediaReserveIn, ProviderResultIn
+from .storage import get_storage
 
 
 def owned_cat(db: Session, user: User, cat_id: str) -> Cat:
@@ -157,6 +159,44 @@ def create_analysis(
         reserve_budget(db,analysis.id,settings.pilot_request_ceiling_cny,settings.pilot_pricing_version)
     consent.analysis_id = analysis.id
     consent.consumed_at = utcnow()
+    # Quality assessment is deliberately local and happens before any external
+    # analysis dispatch.  A rejected photo is terminal: no FGS, pain score, or
+    # confidence is manufactured for it.
+    try:
+        gate = inspect_image(get_storage().read_bytes(media))
+    except Exception:
+        gate = None
+    if gate is None or gate.quality_score < 60 or not all(gate.quality_checks.values()):
+        checks = gate.quality_checks if gate else {name: False for name in QUALITY_DIMENSIONS}
+        failed = next((name for name in QUALITY_DIMENSIONS if not checks[name]), "face_present")
+        failure_codes = {
+            "face_present": "face_not_present", "face_angle": "face_angle_invalid", "blur": "image_blurry",
+            "brightness": "brightness_invalid", "occlusion": "face_occluded", "eyes_visible": "eyes_not_visible",
+            "ears_visible": "ears_not_visible", "muzzle_visible": "muzzle_not_visible",
+        }
+        analysis.status = AnalysisStatus.unable
+        analysis.provider = "local-quality-gate"
+        analysis.quality_score = gate.quality_score if gate else 0
+        analysis.quality_checks = checks
+        analysis.pain_score = None
+        analysis.risk_level = RiskLevel.unable
+        analysis.confidence = None
+        analysis.failure_code = "storage_unavailable" if gate is None else failure_codes[failed]
+        guidance = gate.guidance if gate else ["图片暂时无法读取，请重新上传清晰、正面的猫脸照片。"]
+        analysis.explanation = "当前照片不足以进行可靠的健康观察。" + "".join(guidance)
+        analysis.model_version = "local-quality-gate-v1"
+        analysis.dataset_version = "local-heuristics-v1"
+        analysis.contract_version = "quality-gate-v1"
+        analysis.inference_ms = 0
+        analysis.completed_at = utcnow()
+        db.commit()
+        return owned_analysis(db, user, analysis.id)
+
+    # Persist a pre-analysis audit trail even when a provider later supplies a
+    # more detailed quality score.  It is real local image analysis, never a
+    # clinical claim and never a simulated score.
+    analysis.quality_score = gate.quality_score
+    analysis.quality_checks = gate.quality_checks
     settings = get_settings()
     if body.demo_scenario:
         if settings.analysis_provider != "demo" or settings.environment not in ("development", "test"):
@@ -183,10 +223,10 @@ def apply_provider_result(db: Session, analysis: Analysis, body: ProviderResultI
     analysis.status = AnalysisStatus(body.status)
     analysis.quality_score = body.quality_score
     analysis.pain_score = body.pain_score
-    analysis.risk_level = body.risk_level
+    analysis.risk_level = body.risk_level if body.status == "succeeded" else RiskLevel.unable
     analysis.confidence = body.confidence
-    analysis.quality_checks = body.quality_checks.model_dump() if body.quality_checks else None
-    analysis.explanation = body.explanation
+    analysis.quality_checks = body.quality_checks.model_dump(exclude_none=True) if body.quality_checks else None
+    analysis.explanation = _safe_explanation(body)
     analysis.failure_code = body.failure_code
     analysis.model_version = body.model_version
     analysis.dataset_version = body.dataset_version
@@ -195,9 +235,27 @@ def apply_provider_result(db: Session, analysis: Analysis, body: ProviderResultI
     analysis.inference_ms = body.inference_ms
     analysis.completed_at = utcnow()
     if body.fgs:
-        analysis.fgs = FGSResult(analysis_id=analysis.id, **body.fgs.model_dump())
+        analysis.fgs = FGSResult(
+            analysis_id=analysis.id,
+            **body.fgs.model_dump(include={"ear_score", "orbital_score", "muzzle_score", "whisker_score", "head_score"}),
+        )
     db.commit()
     return analysis
+
+
+def _safe_explanation(body: ProviderResultIn) -> str:
+    """Build a bounded observation explanation rather than echoing diagnosis text."""
+    if body.status != "succeeded" or body.fgs is None:
+        return "当前照片不足以进行可靠的健康观察，请根据提示重新拍摄清晰、正面的猫脸照片。"
+    labels = (
+        ("耳朵姿态", body.fgs.ear_score), ("眼眶收紧", body.fgs.orbital_score),
+        ("口鼻紧张", body.fgs.muzzle_score), ("胡须变化", body.fgs.whisker_score),
+        ("头部姿态", body.fgs.head_score),
+    )
+    notable = [label for label, score in labels if score > 0]
+    if not notable:
+        return "本次图像中五项面部观察未发现明显异常特征；这仅是一次健康观察辅助信息，建议结合连续记录留意变化。"
+    return "本次图像中{}观察到变化，建议结合猫咪整体状态和连续记录继续观察；该结果不构成诊断。".format("、".join(notable))
 
 
 def save_feedback(db: Session, analysis: Analysis, body: FeedbackIn) -> Feedback:

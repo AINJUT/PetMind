@@ -26,6 +26,9 @@ def test_private_trial_upload_cache_failure_and_audit(client_with_uploaded_media
     upgraded=client.post('/api/v1/auth/upgrade',headers=headers,json={'email':'pilot@example.com','password':'test-password-123','invite_code':code})
     assert upgraded.status_code==201,upgraded.text
     headers={'Authorization':'Bearer '+upgraded.json()['access_token']}
+    # Pilot access must never imply training consent; it is a separate,
+    # explicit owner choice under PRD V1 privacy requirements.
+    assert client.patch('/api/v1/me/consents',headers=headers,json={'training_consent':True}).status_code==200
     calls=[]
     def analyze(*args):
         calls.append(True)

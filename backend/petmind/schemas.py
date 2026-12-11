@@ -1,11 +1,17 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from .models import AnalysisStatus, FeedbackAgreement, MediaStatus, RiskLevel, UsageScope, UserKind, VetVisit
+
+
+MEDICAL_DISCLAIMER = (
+    "本产品通过人工智能分析猫咪面部特征，为健康观察提供辅助信息。分析结果不能替代专业兽医检查、诊断或治疗。"
+    "如果猫咪持续出现疼痛、食欲下降、活动减少、异常排泄、呼吸异常等情况，请及时咨询兽医。"
+)
 from .observation import ObservationReport
 
 
@@ -59,19 +65,29 @@ class ConsentOut(ORMModel):
 class CatCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     sex: Literal["male", "female", "unknown"]
-    birth_date: date
+    birth_date: Optional[date] = None
+    age_months: Optional[int] = Field(default=None, ge=0, le=360)
     breed: Optional[str] = Field(default=None, max_length=100)
     coat_color: Optional[str] = Field(default=None, max_length=60)
     coat_length: Optional[Literal["short", "long", "unknown"]] = None
     neutered: Optional[bool] = None
     weight_kg: Optional[Decimal] = Field(default=None, gt=0, le=30)
     chronic_conditions: Optional[str] = Field(default=None, max_length=2000)
-    recent_surgery: Optional[str] = Field(default=None, max_length=2000)
+    recent_surgery: Optional[Union[str, bool]] = Field(default=None, max_length=2000)
+
+    @field_validator("recent_surgery", mode="before")
+    @classmethod
+    def normalize_recent_surgery(cls, value):
+        if isinstance(value, bool):
+            return "有" if value else "无"
+        return value
 
     @model_validator(mode="after")
     def validate_birth_date(self):
-        if self.birth_date > date.today():
+        if self.birth_date is not None and self.birth_date > date.today():
             raise ValueError("birth_date cannot be in the future")
+        if self.birth_date is None and self.age_months is None:
+            raise ValueError("birth_date or age_months is required")
         return self
 
 
@@ -79,13 +95,21 @@ class CatUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=80)
     sex: Optional[Literal["male", "female", "unknown"]] = None
     birth_date: Optional[date] = None
+    age_months: Optional[int] = Field(default=None, ge=0, le=360)
     breed: Optional[str] = Field(default=None, max_length=100)
     coat_color: Optional[str] = Field(default=None, max_length=60)
     coat_length: Optional[Literal["short", "long", "unknown"]] = None
     neutered: Optional[bool] = None
     weight_kg: Optional[Decimal] = Field(default=None, gt=0, le=30)
     chronic_conditions: Optional[str] = Field(default=None, max_length=2000)
-    recent_surgery: Optional[str] = Field(default=None, max_length=2000)
+    recent_surgery: Optional[Union[str, bool]] = Field(default=None, max_length=2000)
+
+    @field_validator("recent_surgery", mode="before")
+    @classmethod
+    def normalize_recent_surgery(cls, value):
+        if isinstance(value, bool):
+            return "有" if value else "无"
+        return value
 
     @model_validator(mode="after")
     def validate_birth_date(self):
@@ -145,6 +169,57 @@ class FGSOut(ORMModel):
     whisker_score: int = Field(ge=0, le=2, strict=True)
     head_score: int = Field(ge=0, le=2, strict=True)
 
+    @staticmethod
+    def _unit(score: int, label: str) -> "FGSUnitOut":
+        statuses = {
+            0: ("未发现明显异常", "该区域未发现明显异常的面部观察特征。"),
+            1: ("轻度异常", "该区域观察到轻度变化，建议结合连续记录留意。"),
+            2: ("明显异常", "该区域观察到较明显变化，建议结合猫咪整体状态持续观察。"),
+        }
+        status, evidence = statuses[score]
+        return FGSUnitOut(score=score, label=label, status=status, evidence=evidence)
+
+    @computed_field
+    @property
+    def ear(self) -> "FGSUnitOut":
+        return self._unit(self.ear_score, "耳朵姿态")
+
+    @computed_field
+    @property
+    def orbital(self) -> "FGSUnitOut":
+        return self._unit(self.orbital_score, "眼眶收紧")
+
+    @computed_field
+    @property
+    def muzzle(self) -> "FGSUnitOut":
+        return self._unit(self.muzzle_score, "口鼻紧张")
+
+    @computed_field
+    @property
+    def whisker(self) -> "FGSUnitOut":
+        return self._unit(self.whisker_score, "胡须变化")
+
+    @computed_field
+    @property
+    def head(self) -> "FGSUnitOut":
+        return self._unit(self.head_score, "头部姿态")
+
+    @computed_field
+    @property
+    def units(self) -> Dict[str, "FGSUnitOut"]:
+        return {"ear": self.ear, "orbital": self.orbital, "muzzle": self.muzzle, "whisker": self.whisker, "head": self.head}
+
+
+class FGSUnitOut(BaseModel):
+    score: Optional[Literal[0, 1, 2]]
+    label: str
+    status: Literal["未发现明显异常", "轻度异常", "明显异常", "无法判断"]
+    evidence: Optional[str] = None
+    missing_reason: Optional[str] = None
+
+
+FGSOut.model_rebuild()
+
 
 class FGSSummary(BaseModel):
     total: int
@@ -162,7 +237,7 @@ def summarize_fgs(fgs: FGSOut) -> FGSSummary:
     All five units are required. The inclusive 4/10 contact-vet threshold
     follows https://www.felinegrimacescale.com/practice-your-skills .
     """
-    total = sum(fgs.model_dump().values())
+    total = sum((fgs.ear_score, fgs.orbital_score, fgs.muzzle_score, fgs.whisker_score, fgs.head_score))
     return FGSSummary(
         total=total, normalized_score=Decimal(total) / 10,
         action="contact_vet" if total >= 4 else "monitor",
@@ -174,14 +249,19 @@ def summarize_fgs(fgs: FGSOut) -> FGSSummary:
 
 class QualityChecksOut(BaseModel):
     face_present: bool
-    face_angle_ok: bool
-    blur_ok: bool
-    brightness_ok: bool
-    occlusion_ok: bool
+    face_angle: bool = Field(validation_alias=AliasChoices("face_angle", "face_angle_ok"))
+    blur: bool = Field(validation_alias=AliasChoices("blur", "blur_ok"))
+    brightness: bool = Field(validation_alias=AliasChoices("brightness", "brightness_ok"))
+    occlusion: bool = Field(validation_alias=AliasChoices("occlusion", "occlusion_ok"))
     eyes_visible: bool
     ears_visible: bool
     muzzle_visible: bool
-    in_distribution: bool
+    # Accepted for backward-compatible provider contracts; it is not one of
+    # the eight PRD V1 quality dimensions.
+    in_distribution: Optional[bool] = None
+
+    def all_passed(self) -> bool:
+        return all(value is True for key, value in self.model_dump().items() if key != "in_distribution") and self.in_distribution is not False
 
 
 class FailureCode(str, Enum):
@@ -234,6 +314,7 @@ class AnalysisOut(ORMModel):
     provider_trace_id: Optional[str]
     inference_ms: Optional[int]
     fgs: Optional[FGSOut]
+    feedback: Optional["FeedbackOut"] = None
     created_at: datetime
     completed_at: Optional[datetime]
 
@@ -250,12 +331,17 @@ class AnalysisOut(ORMModel):
         if self.status != AnalysisStatus.succeeded or self.simulated or self.fgs is None:
             return None
         # Old records may predate the quality gate. Do not produce new summaries for them.
-        checks = tuple(QualityChecksOut.model_fields)
+        checks = ("face_present", "face_angle", "blur", "brightness", "occlusion", "eyes_visible", "ears_visible", "muzzle_visible")
         if (self.quality_score is None or self.quality_score < 60 or
                 not self.quality_checks or
-                not all(self.quality_checks.get(key) is True for key in checks)):
+                not all(self.quality_checks.get(key, self.quality_checks.get(key + "_ok")) is True for key in checks)):
             return None
         return summarize_fgs(self.fgs)
+
+    @computed_field
+    @property
+    def medical_disclaimer(self) -> str:
+        return MEDICAL_DISCLAIMER
 
 
 class ProviderResultIn(BaseModel):
@@ -285,11 +371,17 @@ class ProviderResultIn(BaseModel):
                 raise ValueError("succeeded result cannot include failure_code")
             if self.quality_checks is None:
                 raise ValueError("succeeded result requires quality_checks")
-            if not all(self.quality_checks.model_dump().values()):
+            if self.risk_level == RiskLevel.unable:
+                raise ValueError("succeeded result cannot have unable risk_level")
+            if not self.quality_checks.all_passed():
                 raise ValueError("failed quality checks must produce unable, not succeeded")
         else:
-            if any(value is not None for value in (self.pain_score, self.risk_level, self.fgs)):
+            if any(value is not None for value in (self.pain_score, self.fgs)):
                 raise ValueError("unable/failed result cannot include pain conclusion or FGS scores")
+            if self.risk_level not in (None, RiskLevel.unable):
+                raise ValueError("unable/failed result cannot include a pain risk conclusion")
+            if self.confidence is not None:
+                raise ValueError("unable/failed result cannot include confidence")
             if not self.failure_code:
                 raise ValueError("unable/failed result requires failure_code")
             if self.status == "unable" and self.quality_score is None:
@@ -312,11 +404,24 @@ class FeedbackIn(BaseModel):
     vet_visit: VetVisit = VetVisit.undisclosed
     note: Optional[str] = Field(default=None, max_length=1000)
 
+    @field_validator("agreement", mode="before")
+    @classmethod
+    def normalize_legacy_agreement(cls, value):
+        return "unsure" if value == "uncertain" else value
+
+    @field_validator("vet_visit", mode="before")
+    @classmethod
+    def normalize_legacy_vet_visit(cls, value):
+        return "skip" if value == "undisclosed" else value
+
 
 class FeedbackOut(FeedbackIn, ORMModel):
     analysis_id: str
     created_at: datetime
     updated_at: datetime
+
+
+AnalysisOut.model_rebuild()
 
 
 class TrendPoint(BaseModel):
@@ -327,11 +432,62 @@ class TrendPoint(BaseModel):
     confidence: Decimal
 
 
+class BaselineOut(BaseModel):
+    ready: bool
+    required_count: Literal[10] = 10
+    valid_low_risk_count: int
+    mean_pain_score: Optional[Decimal]
+    latest_pain_score: Optional[Decimal] = None
+    deviation_delta: Optional[Decimal] = None
+    status: Literal["collecting", "normal", "elevated"]
+    message: str
+
+
 class TrendOut(BaseModel):
     cat_id: str
     days: int
     points: List[TrendPoint]
-    baseline: dict = Field(default_factory=lambda: {"status": "not_enabled", "reason": "P1 capability is reserved"})
+    baseline: BaselineOut
+
+
+class QualityGateOut(BaseModel):
+    quality_score: int = Field(ge=0, le=100)
+    tier: Literal["pass", "caution", "reject"]
+    quality_checks: Dict[str, bool]
+    guidance: List[str]
+    diagnostics: Dict[str, float | int] = Field(default_factory=dict)
+
+
+TELEMETRY_EVENT_NAMES = (
+    "app_open", "create_cat", "start_scan", "take_photo", "quality_fail", "quality_pass",
+    "analysis_start", "analysis_success", "analysis_uncertain", "risk_low", "risk_medium",
+    "risk_high", "result_feedback_agree", "result_feedback_disagree", "open_history", "open_trend",
+)
+
+
+class TelemetryEventIn(BaseModel):
+    event_name: Literal[
+        "app_open", "create_cat", "start_scan", "take_photo", "quality_fail", "quality_pass",
+        "analysis_start", "analysis_success", "analysis_uncertain", "risk_low", "risk_medium",
+        "risk_high", "result_feedback_agree", "result_feedback_disagree", "open_history", "open_trend",
+    ]
+    cat_id: Optional[str] = None
+    analysis_id: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = Field(default=None, max_length=32)
+
+
+class TelemetryEventOut(ORMModel):
+    id: str
+    event_name: str
+    cat_id: Optional[str]
+    analysis_id: Optional[str]
+    metadata: Optional[Dict[str, Any]] = Field(default=None, validation_alias="event_metadata")
+    created_at: datetime
+
+
+class TelemetrySummaryOut(BaseModel):
+    counts: Dict[str, int]
+    weekly_valid_health_observations: int
 
 
 class CapabilityOut(BaseModel):
@@ -350,10 +506,18 @@ class AnalysisPage(BaseModel):
 
 class HomeSummaryOut(BaseModel):
     cat_id: str
+    cat: Optional[CatOut] = None
     observed_today: bool
+    today_risk_level: Optional[RiskLevel] = None
+    latest_observation_at: Optional[datetime] = None
+    recent_7d_points: List[TrendPoint] = Field(default_factory=list)
     latest_analysis: Optional[AnalysisOut]
     total_observations: int
     observed_days_last_7: int
+
+
+class HomeSummaryListOut(BaseModel):
+    cats: List[HomeSummaryOut]
 
 
 class LandmarkPreviewIn(BaseModel):

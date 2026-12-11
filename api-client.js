@@ -72,12 +72,16 @@
       return response.status === 204 ? null : responseType === "blob" ? response.blob() : response.json();
     }
     cats() { return this.request("/api/v1/cats"); }
+    getCat(id) { return this.request(`/api/v1/cats/${id}`); }
     capabilities() { return this.request("/api/v1/capabilities", {}, false); }
     normalizeCat(body) {
-      return { ...body,
-        coat_color: body.coat_color || null,
-        coat_length: body.coat_length || null,
-        neutered: body.neutered === "yes" ? true : body.neutered === "no" ? false : null };
+      const normalized = { ...body };
+      if (Object.prototype.hasOwnProperty.call(body, "coat_color")) normalized.coat_color = body.coat_color || null;
+      if (Object.prototype.hasOwnProperty.call(body, "coat_length")) normalized.coat_length = body.coat_length || null;
+      if (Object.prototype.hasOwnProperty.call(body, "neutered")) {
+        normalized.neutered = body.neutered === "yes" ? true : body.neutered === "no" ? false : body.neutered;
+      }
+      return normalized;
     }
     createCat(body) { return this.request("/api/v1/cats", { method: "POST", body: JSON.stringify(this.normalizeCat(body)) }); }
     updateCat(id, body) { return this.request(`/api/v1/cats/${id}`, { method: "PATCH", body: JSON.stringify(this.normalizeCat(body)) }); }
@@ -85,7 +89,9 @@
     consents() { return this.request("/api/v1/me/consents"); }
     updateConsent(value) { return this.request("/api/v1/me/consents", { method: "PATCH", body: JSON.stringify({ training_consent: value }) }); }
     summary(catId) { return this.request(`/api/v1/cats/${catId}/home-summary`); }
-    trend(catId, days) { return this.request(`/api/v1/cats/${catId}/trend?days=${days}`); }
+    homeSummary() { return this.request("/api/v1/home-summary"); }
+    getTrends(catId, days = 30) { return this.request(`/api/v1/cats/${catId}/trends?days=${days}`); }
+    trend(catId, days) { return this.getTrends(catId, days); }
     analyses(catId, cursor = "", state = "") {
       const query = new URLSearchParams({ cat_id: catId, limit: "100" });
       if (cursor) query.set("cursor", cursor); if (state) query.set("status", state);
@@ -94,11 +100,31 @@
     mediaImage(id) { return this.request(`/api/v1/media/${id}/image`, {responseType: "blob"}); }
     exportObservation(id) { return this.request(`/api/v1/analyses/${id}/export`); }
     analysis(id) { return this.request(`/api/v1/analyses/${id}`); }
-    feedback(id, body) { const payload = { ...body, note: body.note ?? body.notes ?? null }; delete payload.notes; return this.request(`/api/v1/analyses/${id}/feedback`, { method: "PUT", body: JSON.stringify(payload) }); }
+    feedback(id, body) {
+      const payload = { ...body, note: body.note ?? body.notes ?? null, vet_visit: body.vet_visit ?? "skip" };
+      delete payload.notes;
+      return this.request(`/api/v1/analyses/${id}/feedback`, { method: "PUT", body: JSON.stringify(payload) });
+    }
+    qualityCheck(input) {
+      if (typeof input === "string") {
+        return this.request("/api/v1/media/quality-check", { method: "POST", body: JSON.stringify({ media_id: input }) });
+      }
+      if (input instanceof Blob) {
+        return this.request("/api/v1/media/quality-check", {
+          method: "POST", headers: { "Content-Type": input.type || "image/jpeg" }, body: input,
+        });
+      }
+      throw new TypeError("qualityCheck expects a media ID or image Blob/File");
+    }
+    trackEvent(event_name, { cat_id = null, analysis_id = null, metadata = null } = {}) {
+      return this.request("/api/v1/events", { method: "POST", body: JSON.stringify({ event_name, cat_id, analysis_id, metadata }) });
+    }
+    getEventsSummary() { return this.request("/api/v1/events/summary"); }
     async deleteAnalysis(item) {
       await this.request(`/api/v1/analyses/${item.id}`, { method: "DELETE" });
       // The backend transaction queues both the original and training copies.
     }
+    deleteMedia(id) { return this.request(`/api/v1/media/${id}`, { method: "DELETE" }); }
     async uploadMedia(file, catId, externalProcessing = false, trainingAllowed = false) {
       const bytes = await file.arrayBuffer();
       const hash = await crypto.subtle.digest("SHA-256", bytes);
