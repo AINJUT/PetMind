@@ -50,7 +50,22 @@
     };
     image.src = url;
   }
+  // CatFLW 48-point anatomical regions (same indices as backend local_vision.py) so each region reads as one family.
+  const EYES = new Set([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 37, 38, 39, 40, 41]);
+  const groupColor = index => index >= 22 && index <= 31 ? '#E9B872' /* ears: champagne gold */ : EYES.has(index) ? '#F4CDA5' /* eyes: apricot */ : '#E08A62' /* muzzle & whiskers: terracotta */;
+  const call = (ctx, name, ...args) => { if (typeof ctx[name] === 'function') return ctx[name](...args); };
+  /** Short L-shaped corner brackets (gallery reticles) around the face frame. */
+  function corners(ctx, x1, y1, x2, y2, len) {
+    if (typeof ctx.moveTo !== 'function') return;
+    ctx.beginPath();
+    for (const [x, y, dx, dy] of [[x1, y1, 1, 1], [x2, y1, -1, 1], [x1, y2, 1, -1], [x2, y2, -1, -1]]) {
+      ctx.moveTo(x, y + dy * len); ctx.lineTo(x, y); ctx.lineTo(x + dx * len, y);
+    }
+    call(ctx, 'stroke');
+  }
   // Read-only result viewer: no pointer handlers or editable rectangle.
+  // Dual-stroke frame (soft ivory halo + emerald/gold ink) and haloed landmarks stay legible on
+  // both black and white cats.
   function show(canvas, url, localization) {
     return new Promise((resolve, reject) => {
       const image=new Image();
@@ -60,12 +75,32 @@
         canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
         const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
         const sx=canvas.width/localization.image_width,sy=canvas.height/localization.image_height;
-        ctx.strokeStyle='#386851';ctx.lineWidth=Math.max(2,canvas.width/300);
-        for(const [x1,y1,x2,y2] of localization.boxes||[])ctx.strokeRect(x1*sx,y1*sy,(x2-x1)*sx,(y2-y1)*sy);
-        if(localization.box){
-          const [x1,y1,x2,y2]=localization.box;ctx.fillStyle='#ef7e41';
-          for(const [x,y] of localization.points||[]){ctx.beginPath();ctx.arc((x1+x*(x2-x1))*sx,(y1+y*(y2-y1))*sy,Math.max(2,canvas.width/250),0,Math.PI*2);ctx.fill();}
+        const unit=Math.max(1,Math.min(canvas.width,canvas.height)/320);
+        call(ctx,'save');
+        for(const [x1,y1,x2,y2] of localization.boxes||[]){
+          const bx=x1*sx,by=y1*sy,bw=(x2-x1)*sx,bh=(y2-y1)*sy;
+          // soft vignette outside the face so the frame reads on any coat
+          ctx.fillStyle='rgba(20,28,24,.16)';
+          if(typeof ctx.fillRect==='function'){ctx.fillRect(0,0,canvas.width,by);ctx.fillRect(0,by+bh,canvas.width,canvas.height-by-bh);ctx.fillRect(0,by,bx,bh);ctx.fillRect(bx+bw,by,canvas.width-bx-bw,bh);}
+          // ivory halo stroke (path based) under the crisp ink stroke
+          ctx.strokeStyle='rgba(255,250,240,.92)';ctx.lineWidth=unit*5;
+          if(typeof ctx.rect==='function'){ctx.beginPath();ctx.rect(bx,by,bw,bh);call(ctx,'stroke');}
+          ctx.strokeStyle='#2F6B57';ctx.lineWidth=Math.max(2,unit*2);
+          ctx.strokeRect(bx,by,bw,bh);
+          ctx.strokeStyle='#C8A26A';ctx.lineWidth=Math.max(2,unit*3);ctx.lineCap='round';
+          corners(ctx,bx,by,bx+bw,by+bh,Math.min(bw,bh)*0.16);
         }
+        if(localization.box){
+          const [x1,y1,x2,y2]=localization.box;
+          const r=Math.max(2,unit*2.6);
+          (localization.points||[]).forEach(([x,y],index)=>{
+            ctx.beginPath();ctx.arc((x1+x*(x2-x1))*sx,(y1+y*(y2-y1))*sy,r,0,Math.PI*2);
+            ctx.shadowColor='rgba(20,28,24,.55)';ctx.shadowBlur=unit*3;
+            ctx.fillStyle=groupColor(index);ctx.fill();
+            ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,252,246,.95)';ctx.lineWidth=Math.max(1,unit*1.1);call(ctx,'stroke');
+          });
+        }
+        call(ctx,'restore');
         resolve();
       };
       image.src=url;

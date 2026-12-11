@@ -1,40 +1,41 @@
 /* ==========================================================================
-   PetMind Design Tokens · v1.0
-   Aesthetic: "Warm Healing Medical" (温暖治愈医疗风)
-   Calm clinical clarity × boutique veterinary warmth × editorial typography.
+   PetMind Design Tokens · v2.0
+   Aesthetic: "Editorial Cat Studio" (INS 风艺术观察手记)
+   Kinfolk-style linen paper, forest ink, sage, terracotta clay, champagne gold.
+   100% local: system serif / sans stacks only, no web fonts or CDN requests.
    All component styles in style.css consume these variables only.
    ========================================================================== */
 
 :root {
   /* ---- Canvas & surfaces ------------------------------------------------ */
-  --pm-bg: #FAF8F4;               /* warm alabaster canvas */
-  --pm-surface: #FFFFFF;          /* elevated cards */
-  --pm-surface-subtle: #F2EFE9;   /* oat wells, inputs, segmented tracks */
-  --pm-surface-sunken: #ECE8E0;   /* deeper wells / skeleton base */
-  --pm-surface-glass: rgba(255, 253, 249, 0.78); /* frosted bars */
-  --pm-border: #E8E3DA;
-  --pm-border-strong: #D9D2C6;
-  --pm-divider: #F0ECE5;
+  --pm-bg: #F7F3EB;               /* alabaster linen canvas */
+  --pm-surface: #FFFDF8;          /* cotton art paper cards */
+  --pm-surface-subtle: #F2ECE1;   /* oat wells, inputs, segmented tracks */
+  --pm-surface-sunken: #E9E1D3;   /* deeper wells / skeleton base */
+  --pm-surface-glass: rgba(252, 249, 242, 0.8); /* frosted bars */
+  --pm-border: rgba(42, 36, 28, 0.09);
+  --pm-border-strong: rgba(42, 36, 28, 0.17);
+  --pm-divider: rgba(42, 36, 28, 0.06);
 
   /* ---- Brand ------------------------------------------------------------ */
-  --pm-primary: #4E7A6E;          /* healing sage */
-  --pm-primary-hover: #3B6257;    /* deep pine */
-  --pm-primary-press: #31534A;
-  --pm-primary-wash: #EBF3F0;     /* soft sage wash */
-  --pm-primary-wash-strong: #DCEAE4;
+  --pm-primary: #3E6B5E;          /* editorial sage */
+  --pm-primary-hover: #30574B;    /* deep pine */
+  --pm-primary-press: #26463C;
+  --pm-primary-wash: #E8EFEA;     /* soft sage wash */
+  --pm-primary-wash-strong: #D5E3DB;
   --pm-on-primary: #FFFFFF;
 
-  --pm-accent: #C98B63;           /* terracotta / cat-ear linen */
-  --pm-accent-hover: #B5764F;
-  --pm-accent-wash: #FAF1E8;      /* warm cream */
-  --pm-accent-wash-strong: #F3E2D1;
+  --pm-accent: #C67D56;           /* terracotta clay */
+  --pm-accent-hover: #A9643F;
+  --pm-accent-wash: #F8EDE2;      /* warm cream */
+  --pm-accent-wash-strong: #EFDBC7;
 
   /* ---- Ink -------------------------------------------------------------- */
-  --pm-ink: #1E2A26;
-  --pm-ink-secondary: #596661;
-  --pm-ink-muted: #87928E;
+  --pm-ink: #1E2B26;            /* deep forest charcoal */
+  --pm-ink-secondary: #56625C;
+  --pm-ink-muted: #858D87;
   --pm-ink-faint: #B3BAB6;
-  --pm-ink-inverse: #FAF8F4;
+  --pm-ink-inverse: #F7F3EB;
 
   /* ---- Clinical 4-state risk palette ------------------------------------ */
   --pm-risk-low: #3A7A63;
@@ -56,10 +57,23 @@
   --pm-q-reject: var(--pm-risk-high);
 
   /* Camera / dark viewfinder */
-  --pm-viewfinder: #18201D;
+  --pm-viewfinder: #1B231F;
   --pm-viewfinder-ink: #F4F1EA;
 
+  /* ---- Editorial accents ----------------------------------------------- */
+  --pm-gold: #C8A26A;             /* warm champagne gold */
+  --pm-gold-soft: #E7D3AE;
+  --pm-rose: #C98A86;             /* muted dusty rose */
+  --pm-rose-wash: #F5E6E2;
+  --pm-forest: #1E2B26;
+  --pm-paper: #FFFDF8;
+  --pm-mat: #FBF7EF;              /* gallery mat board */
+  --pm-hairline: rgba(42, 36, 28, 0.09);
+  --pm-shadow-gallery: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 2px 4px rgba(42, 36, 28, 0.05), 0 18px 40px -22px rgba(42, 36, 28, 0.32);
+
   /* ---- Typography ------------------------------------------------------- */
+  --pm-font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "Source Han Serif CN", "SimSun", Georgia, "Times New Roman", serif;
+  --pm-font-display: Georgia, "Times New Roman", var(--pm-font-serif);
   --pm-font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
     -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --pm-font-num: "SF Pro Display", "Inter", "Segoe UI", var(--pm-font);
@@ -106,12 +120,12 @@
   --pm-radius-pill: 999px;
 
   /* ---- Elevation -------------------------------------------------------- */
-  --pm-shadow-xs: 0 1px 2px rgba(31, 42, 38, 0.05);
-  --pm-shadow-sm: 0 2px 10px rgba(31, 42, 38, 0.045);
-  --pm-shadow: 0 4px 20px rgba(31, 42, 38, 0.055);
-  --pm-shadow-lg: 0 12px 40px rgba(31, 42, 38, 0.09);
-  --pm-shadow-primary: 0 8px 22px rgba(78, 122, 110, 0.32);
-  --pm-focus-ring: 0 0 0 3px rgba(78, 122, 110, 0.28);
+  --pm-shadow-xs: 0 1px 2px rgba(42, 36, 28, 0.05);
+  --pm-shadow-sm: 0 1px 2px rgba(42, 36, 28, 0.04), 0 4px 14px rgba(42, 36, 28, 0.045);
+  --pm-shadow: 0 1px 2px rgba(42, 36, 28, 0.04), 0 10px 30px -12px rgba(42, 36, 28, 0.14);
+  --pm-shadow-lg: 0 2px 4px rgba(42, 36, 28, 0.05), 0 24px 56px -20px rgba(42, 36, 28, 0.22);
+  --pm-shadow-primary: 0 10px 26px -8px rgba(30, 43, 38, 0.45);
+  --pm-focus-ring: 0 0 0 3px rgba(62, 107, 94, 0.28);
 
   /* ---- Layout ----------------------------------------------------------- */
   --pm-content-max: 1040px;
