@@ -9,28 +9,38 @@ from threading import Lock
 
 from fastapi import HTTPException
 from PIL import Image, ImageOps
+from .ai.local_vision import DEFAULT_LANDMARK_WEIGHTS
 from .config import get_settings
 from .storage import get_storage, valid_image_bytes
 
 _model_lock = Lock()
 
 
+def resolve_landmark_checkpoint_path() -> str:
+    configured = (get_settings().landmark_checkpoint_path or "").strip()
+    if configured:
+        return configured
+    if DEFAULT_LANDMARK_WEIGHTS.is_file():
+        return str(DEFAULT_LANDMARK_WEIGHTS)
+    return ""
+
+
 def preview_capability():
-    path = get_settings().landmark_checkpoint_path
+    path = resolve_landmark_checkpoint_path()
     available = bool(path and Path(path).is_file()
                      and importlib.util.find_spec('torch') and importlib.util.find_spec('torchvision'))
     return {'available': available, 'input': 'automatic_from_observation', 'legacy_manual_input': True, 'landmark_count': 48,
-            'health_scoring': False}
+            'health_scoring': False, 'checkpoint': Path(path).name if available else None}
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)
 def load_preview_model(path):
     from .ai.catflw_inference import CatFLWLandmarks
     return CatFLWLandmarks(path)
 
 
 def get_preview_model():
-    return load_preview_model(get_settings().landmark_checkpoint_path)
+    return load_preview_model(resolve_landmark_checkpoint_path())
 
 
 def predict_preview(media, box):

@@ -1,3 +1,6 @@
+from decimal import Decimal
+import hashlib
+import hmac
 import logging
 import time
 import uuid
@@ -5,12 +8,14 @@ from datetime import timedelta
 
 from sqlalchemy import func, select, update
 
-from .ai import DemoAnalysisProvider, ProviderDispatchError, get_analysis_provider
-from .config import get_settings
+from .ai import DemoAnalysisProvider, ProviderDispatchError, get_analysis_provider, get_local_vision_provider
+from .config import get_settings, resolve_analysis_provider
 from .database import SessionLocal, supports_skip_locked
-from .models import Analysis, AnalysisStatus, WorkerHeartbeat, utcnow
+from .models import Analysis, AnalysisStatus, FGSResult, MediaAsset, RiskLevel, WorkerHeartbeat, utcnow
+from .observation import ObservationReport
 from .schemas import ProviderResultIn
 from .services import apply_provider_result
+from .storage import get_storage, valid_image_bytes
 
 
 logger = logging.getLogger("petmind.worker")
@@ -73,8 +78,121 @@ def recover_stale_jobs(db):
         db.commit()
 
 
+def process_local_vision_job(db, job, settings) -> bool:
+    """Run local SSD + 48-landmark + pain classifier inference under the worker lease."""
+    analysis_id, media_id, lease_owner = job.id, job.media_id, job.lease_owner
+    attempt_count = job.attempt_count + 1
+    claimed = db.execute(
+        update(Analysis)
+        .where(Analysis.id == analysis_id, Analysis.status == AnalysisStatus.queued)
+        .values(
+            status=AnalysisStatus.processing,
+            provider="local-vision",
+            attempt_count=attempt_count,
+            lease_owner=lease_owner,
+            lease_expires_at=job.lease_expires_at,
+            processing_started_at=utcnow(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    db.expire(job)
+    db.commit()
+    if not claimed.rowcount:
+        return True
+    db.expire_all()
+    fgs_payload = None
+    try:
+        media = db.get(MediaAsset, media_id)
+        if media is None:
+            raise ProviderDispatchError("storage_unavailable", False)
+        if media.status.value != "uploaded":
+            raise ProviderDispatchError("invalid_image", False)
+        try:
+            raw = get_storage().read_bytes(media)
+        except Exception as exc:
+            logger.exception("failed reading media bytes for local analysis %s", analysis_id)
+            raise ProviderDispatchError("storage_unavailable", True) from exc
+        if (
+            len(raw) != media.byte_size
+            or not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), media.sha256)
+            or not valid_image_bytes(raw, media.content_type)
+        ):
+            raise ProviderDispatchError("invalid_image", False)
+        content_type = media.content_type
+        db.rollback()
+
+        manifest = getattr(settings, "local_pain_manifest_path", "") or None
+        device = getattr(settings, "vision_device", "auto") or "auto"
+        provider = get_local_vision_provider(manifest_path=manifest, device=device)
+        result = provider.analyze(raw, content_type)
+        validated_obs = ObservationReport.model_validate(result["observation"]).model_dump()
+        status_val = AnalysisStatus(result["status"])
+        risk_val = RiskLevel(result["risk_level"]) if result.get("risk_level") else RiskLevel.unable
+        fgs_payload = result.get("fgs") if status_val == AnalysisStatus.succeeded else None
+        values = dict(
+            status=status_val,
+            provider="local-vision",
+            simulated=False,
+            quality_score=result.get("quality_score"),
+            quality_checks=result.get("quality_checks"),
+            pain_score=Decimal(str(result["pain_score"])) if result.get("pain_score") is not None else None,
+            risk_level=risk_val,
+            confidence=Decimal(str(result["confidence"])) if result.get("confidence") is not None else None,
+            explanation=result.get("explanation"),
+            observation=validated_obs,
+            failure_code=result.get("failure_code"),
+            model_version=result.get("model_version"),
+            dataset_version=result.get("dataset_version"),
+            contract_version="local-vision-v1",
+            provider_trace_id=result.get("provider_trace_id"),
+            inference_ms=result.get("inference_ms"),
+            completed_at=utcnow(),
+        )
+    except Exception as exc:
+        db.rollback()
+        if isinstance(exc, ProviderDispatchError):
+            code = exc.code
+            logger.warning("local vision analysis failed: analysis_id=%s code=%s", analysis_id, code)
+        else:
+            logger.exception("unexpected error in local vision analysis %s", analysis_id)
+            code = "internal_error"
+        values = dict(status=AnalysisStatus.failed, failure_code=code, completed_at=utcnow())
+
+    values.update(lease_owner=None, lease_expires_at=None)
+    changed = db.execute(
+        update(Analysis)
+        .where(
+            Analysis.id == analysis_id,
+            Analysis.status == AnalysisStatus.processing,
+            Analysis.lease_owner == lease_owner,
+            Analysis.lease_expires_at > utcnow(),
+        )
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+    if changed.rowcount and fgs_payload is not None:
+        existing_fgs = db.get(FGSResult, analysis_id)
+        if existing_fgs is not None:
+            for k in ("ear_score", "orbital_score", "muzzle_score", "whisker_score", "head_score"):
+                setattr(existing_fgs, k, int(fgs_payload[k]))
+        else:
+            db.add(
+                FGSResult(
+                    analysis_id=analysis_id,
+                    ear_score=int(fgs_payload["ear_score"]),
+                    orbital_score=int(fgs_payload["orbital_score"]),
+                    muzzle_score=int(fgs_payload["muzzle_score"]),
+                    whisker_score=int(fgs_payload["whisker_score"]),
+                    head_score=int(fgs_payload["head_score"]),
+                )
+            )
+    db.commit()
+    return True
+
+
 def process_next_job(analysis_id=None) -> bool:
     settings = get_settings()
+    effective_provider = resolve_analysis_provider(settings)
     with SessionLocal() as db:
         record_heartbeat(db)
         if analysis_id is None:
@@ -93,10 +211,12 @@ def process_next_job(analysis_id=None) -> bool:
             return False
         job.lease_owner = str(uuid.uuid4())
         job.lease_expires_at = utcnow() + timedelta(seconds=settings.processing_timeout_seconds)
-        if settings.analysis_provider == "multimodal":
+        if effective_provider == "multimodal":
             from .multimodal_worker import process_multimodal_job
             return process_multimodal_job(db, job, settings)
-        if settings.analysis_provider != "demo":
+        if effective_provider == "local":
+            return process_local_vision_job(db, job, settings)
+        if effective_provider != "demo":
             media_key = db.get(__import__("petmind.models", fromlist=["MediaAsset"]).MediaAsset, job.media_id).object_key
             job.status = AnalysisStatus.dispatching
             job.processing_started_at = utcnow()

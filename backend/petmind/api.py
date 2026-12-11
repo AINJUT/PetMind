@@ -11,10 +11,10 @@ from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from .ai import get_analysis_provider
+from .ai import get_analysis_provider, local_vision_capability
 from .ai.multimodal import PROMPT_VERSION
 from .landmark_preview import predict_preview, preview_capability
-from .config import get_settings
+from .config import get_settings, resolve_analysis_provider
 from .cleanup import enqueue_storage_deletions
 from .database import get_db
 from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, MediaAsset, MediaStatus, ProviderDelivery, RiskLevel, Session as AuthSession, TelemetryEvent, UsageScope, User, UserKind, WorkerHeartbeat, utcnow
@@ -22,6 +22,7 @@ from .observability import dependency_status, metrics_text
 from .rate_limit import analysis_rate_limit, auth_rate_limit, provider_callback_rate_limit
 from .provider_auth import verify_provider_callback
 from .schemas import (
+    LandmarkPreviewByMediaIn,
     LandmarkPreviewIn,
     LandmarkPreviewOut,
     AnalysisCreate,
@@ -156,23 +157,121 @@ def metrics():
 @router.get("/capabilities", response_model=CapabilityOut)
 def capabilities():
     settings = get_settings()
+    effective = resolve_analysis_provider(settings)
+    local_cap = local_vision_capability(manifest_path=settings.local_pain_manifest_path or None)
+    if effective == "local":
+        provider_label = "local-vision"
+        simulated = False
+        model_version = local_cap.get("model_version")
+        dataset_version = local_cap.get("dataset_version")
+        device = local_cap.get("device")
+        detector_loaded = bool(local_cap.get("detector_loaded"))
+        landmark_loaded = bool(local_cap.get("landmark_loaded"))
+        pain_model_loaded = bool(local_cap.get("pain_model_loaded"))
+        pain_model_tier = local_cap.get("pain_model_tier") or "v1-ensemble"
+        summary = local_cap.get("summary")
+        face_status = "local_ready"
+        contract = "local-vision-v1"
+        obs_block = {
+            "enabled": True,
+            "configured": True,
+            "kind": "local_vision",
+            "clinically_validated": False,
+            "automatic_face_detection": True,
+            "automatic_landmarks": True,
+            "external_processing": False,
+        }
+    elif effective == "multimodal":
+        provider_label = "multimodal"
+        simulated = False
+        model_version = settings.multimodal_model or None
+        dataset_version = None
+        device = "cloud"
+        detector_loaded = False
+        landmark_loaded = bool(preview_capability().get("available"))
+        pain_model_loaded = bool(settings.multimodal_ready)
+        pain_model_tier = "multimodal"
+        summary = (
+            f"云端多模态视觉服务已配置（{settings.multimodal_model}）"
+            if settings.multimodal_ready
+            else "云端多模态视觉服务待配置"
+        )
+        face_status = "reference_configured" if settings.multimodal_ready else "reserved"
+        contract = PROMPT_VERSION
+        obs_block = {
+            "enabled": True,
+            "configured": settings.multimodal_ready,
+            "kind": "multimodal_reference",
+            "clinically_validated": False,
+            "automatic_face_detection": True,
+            "automatic_landmarks": True,
+            "external_processing": True,
+        }
+    elif effective == "demo":
+        provider_label = "contract-demo"
+        simulated = True
+        model_version = "contract-demo-v1"
+        dataset_version = "synthetic-contract-v1"
+        device = "cpu"
+        detector_loaded = False
+        landmark_loaded = bool(preview_capability().get("available"))
+        pain_model_loaded = False
+        pain_model_tier = "demo"
+        summary = "当前为流程演示模式（contract-demo），不读取图像像素"
+        face_status = "reserved"
+        contract = "provider-result-v1"
+        obs_block = {
+            "enabled": False,
+            "configured": False,
+            "kind": "multimodal_reference",
+            "clinically_validated": False,
+            "automatic_face_detection": True,
+            "automatic_landmarks": True,
+            "external_processing": False,
+        }
+    else:
+        provider_label = settings.provider_name
+        simulated = False
+        model_version = None
+        dataset_version = None
+        device = "remote"
+        detector_loaded = False
+        landmark_loaded = bool(preview_capability().get("available"))
+        pain_model_loaded = False
+        pain_model_tier = "reserved"
+        summary = f"外部回调识别服务（{settings.provider_name}）"
+        face_status = "reserved"
+        contract = "provider-result-v1"
+        obs_block = {
+            "enabled": False,
+            "configured": False,
+            "kind": "multimodal_reference",
+            "clinically_validated": False,
+            "automatic_face_detection": True,
+            "automatic_landmarks": True,
+            "external_processing": False,
+        }
+
     return {
         "api_version": "v1",
         "browse_only": settings.local_browse_only,
         "environment": settings.environment,
-        "provider": "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
+        "provider": provider_label,
+        "simulated": simulated,
+        "model_version": model_version,
+        "dataset_version": dataset_version,
+        "device": device,
+        "detector_loaded": detector_loaded,
+        "landmark_loaded": landmark_loaded,
+        "pain_model_loaded": pain_model_loaded,
+        "pain_model_tier": pain_model_tier,
+        "summary": summary,
         "face_analysis": {
-            "status": "reference_configured" if settings.analysis_provider == "multimodal" and settings.multimodal_ready else "reserved",
-            "observation": {
-                "enabled": settings.analysis_provider == "multimodal",
-                "configured": settings.analysis_provider == "multimodal" and settings.multimodal_ready,
-                "kind": "multimodal_reference", "clinically_validated": False,
-                "automatic_face_detection": True, "automatic_landmarks": True,
-                "external_processing": settings.analysis_provider == "multimodal",
-            },
+            "status": face_status,
+            "observation": obs_block,
             "landmark_preview": preview_capability(),
-            "provider": "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
-            "contract": PROMPT_VERSION if settings.analysis_provider == "multimodal" else "provider-result-v1",
+            "provider": provider_label,
+            "contract": contract,
             "accepted_inputs": ["image/jpeg", "image/png", "image/webp"],
         },
         "medical_boundary": "health_observation_only_not_diagnosis",
@@ -620,6 +719,13 @@ def preview_media_landmarks(media_id: str, body: LandmarkPreviewIn, db: Session 
     if not consent:
         raise HTTPException(409, "需要有效的照片分析授权")
     return predict_preview(media, body.box)
+
+
+@router.post("/landmarks/preview", response_model=LandmarkPreviewOut,
+             dependencies=[Depends(analysis_rate_limit)])
+def preview_landmarks_alias(body: LandmarkPreviewByMediaIn, db: Session = Depends(get_db),
+                            user: User = Depends(current_user)):
+    return preview_media_landmarks(body.media_id, LandmarkPreviewIn(box=body.box), db=db, user=user)
 
 
 @router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT)

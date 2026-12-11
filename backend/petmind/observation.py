@@ -54,8 +54,10 @@ class AutomaticLocalization(StrictObservationModel):
     box: Optional[Tuple[float, float, float, float]] = None
     points: List[Tuple[float, float]] = Field(default_factory=list, max_length=48)
     coordinate_space: Literal["face_box_normalized"] = "face_box_normalized"
-    detection_source: Literal["multimodal_model"] = "multimodal_model"
-    landmark_source: Optional[Literal["local_catflw_48"]] = None
+    detection_source: Literal["multimodal_model", "local_ssd_catface"] = "multimodal_model"
+    landmark_source: Optional[Literal["local_catflw_48", "local_multiscale_48"]] = None
+    detector_score: Optional[float] = None
+    verifier_score: Optional[float] = None
     note: str
 
 
