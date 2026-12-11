@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from .ai import AnalysisProvider
-from .config import get_settings
+from .config import get_settings, resolve_analysis_provider
 from .fgs_rubric import MARKER_VERSION
 from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, Feedback, FGSResult, MediaAsset, MediaStatus, RiskLevel, User, new_id, utcnow
 from .quality_gate import QUALITY_DIMENSIONS, inspect_image
@@ -118,7 +118,8 @@ def create_analysis(
     if not consent:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="active analysis consent is required")
     settings = get_settings()
-    if settings.analysis_provider == "multimodal":
+    effective_provider = resolve_analysis_provider(settings)
+    if effective_provider == "multimodal":
         if not settings.multimodal_ready:
             raise HTTPException(status_code=503, detail="multimodal service is not configured")
         if consent.policy_version != "vision-external-v1":
@@ -126,12 +127,12 @@ def create_analysis(
     if settings.pilot_enabled:
         from .pilot_access import assert_pilot_access
         assert_pilot_access(db,user,utcnow())
-    if settings.analysis_provider=='multimodal' and not body.force_reanalysis:
+    if effective_provider=='multimodal' and not body.force_reanalysis:
         from .pilot_jobs import ACTIVE
         pending=db.scalar(select(Analysis.id).join(MediaAsset,Analysis.media_id==MediaAsset.id).where(Analysis.user_id==user.id,Analysis.cat_id==body.cat_id,MediaAsset.sha256==media.sha256,Analysis.status.in_(ACTIVE),Analysis.request_model==settings.multimodal_model).limit(1))
         if pending:raise HTTPException(409,'same_photo_analysis_pending')
     reusable=None
-    if settings.analysis_provider=='multimodal' and not body.force_reanalysis:
+    if effective_provider=='multimodal' and not body.force_reanalysis:
         from .pilot_jobs import find_reusable_result
         reusable=find_reusable_result(db,user,body.cat_id,media.sha256,settings.multimodal_model,MARKER_VERSION,utcnow())
     analysis = Analysis(
@@ -140,9 +141,9 @@ def create_analysis(
         media_id=body.media_id,
         client_request_id=body.client_request_id,
         force_reanalysis=body.force_reanalysis,
-        deadline_at=utcnow()+timedelta(seconds=120) if settings.analysis_provider=='multimodal' and reusable is None else None,
-        request_model=settings.multimodal_model if settings.analysis_provider=='multimodal' else None,
-        marker_rule_version=MARKER_VERSION if settings.analysis_provider=='multimodal' else None,
+        deadline_at=utcnow()+timedelta(seconds=120) if effective_provider=='multimodal' and reusable is None else None,
+        request_model=settings.multimodal_model if effective_provider=='multimodal' else None,
+        marker_rule_version=MARKER_VERSION if effective_provider=='multimodal' else None,
     )
     if settings.pilot_enabled:
         from .pilot_access import campaign
@@ -191,14 +192,21 @@ def create_analysis(
     analysis.quality_score = gate.quality_score
     analysis.quality_checks = gate.quality_checks
     settings = get_settings()
+    effective_provider = resolve_analysis_provider(settings)
     if body.demo_scenario:
-        if settings.analysis_provider != "demo" or settings.environment not in ("development", "test"):
+        if effective_provider != "demo" or settings.environment not in ("development", "test"):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="demo scenario is disabled")
         analysis.provider = "contract-demo"
         analysis.provider_job_id = "demo:{}".format(body.demo_scenario)
         analysis.status = AnalysisStatus.queued
     else:
-        analysis.provider = "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name
+        analysis.provider = (
+            "multimodal"
+            if effective_provider == "multimodal"
+            else "local-vision"
+            if effective_provider == "local"
+            else settings.provider_name
+        )
         analysis.provider_job_id = None
         analysis.status = AnalysisStatus.queued
     if reusable is not None:

@@ -28,11 +28,14 @@ class Settings(BaseSettings):
     s3_access_key: str = "petmind-local"
     s3_secret_key: str = "petmind-local-secret"
     landmark_checkpoint_path: str = ""
+    local_pain_manifest_path: str = ""
+    vision_device: str = "auto"
+    quality_use_vision: Literal["auto", "true", "false"] = "auto"
     pilot_enabled: bool = False
     pilot_request_ceiling_cny: Optional[Decimal] = Field(default=None,gt=0,le=100)
     pilot_pricing_version: str = ""
     pilot_pricing_valid_until: Optional[datetime] = None
-    analysis_provider: str = "demo"
+    analysis_provider: str = "auto"
     multimodal_api_key: SecretStr = SecretStr("")
     openai_api_key: SecretStr = Field(default=SecretStr(""), validation_alias=AliasChoices("PETMIND_OPENAI_API_KEY", "OPENAI_API_KEY"))
     multimodal_api_format: Literal["responses", "chat_completions"] = "responses"
@@ -77,6 +80,8 @@ class Settings(BaseSettings):
                 raise ValueError("PETMIND_INTERNAL_API_TOKEN must be changed outside development")
             if self.analysis_provider == "demo":
                 raise ValueError("demo analysis provider is disabled outside development")
+            if self.analysis_provider == "auto" and self.resolved_analysis_provider == "demo":
+                raise ValueError("demo analysis provider is disabled outside development")
             if len(self.provider_callback_secret) < 32:
                 raise ValueError("PETMIND_PROVIDER_CALLBACK_SECRET must contain at least 32 characters")
             if "development-provider-callback-secret" in self.provider_callback_keys:
@@ -100,8 +105,29 @@ class Settings(BaseSettings):
         return bool(self.multimodal_request_key.get_secret_value().strip() and self.multimodal_model.strip())
 
     @property
+    def resolved_analysis_provider(self) -> str:
+        return resolve_analysis_provider(self)
+
+    @property
     def cors_origin_list(self) -> List[str]:
         return [part.strip() for part in self.cors_origins.split(",") if part.strip()]
+
+
+def resolve_analysis_provider(settings) -> str:
+    """Resolve `auto` to `multimodal` -> `local` -> `demo` without crashing on stub settings."""
+    configured = str(getattr(settings, "analysis_provider", "auto") or "auto").strip().lower()
+    if configured != "auto":
+        return configured
+    if getattr(settings, "multimodal_ready", False):
+        return "multimodal"
+    try:
+        from .ai.local_vision import local_vision_capability
+        manifest = getattr(settings, "local_pain_manifest_path", "") or None
+        if local_vision_capability(manifest_path=manifest).get("available"):
+            return "local"
+    except Exception:
+        pass
+    return "demo"
 
 
 def _env_file() -> Optional[str]:

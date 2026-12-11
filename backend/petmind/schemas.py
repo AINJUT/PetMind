@@ -340,6 +340,62 @@ class AnalysisOut(ORMModel):
 
     @computed_field
     @property
+    def automatic_localization(self) -> Optional[dict]:
+        if self.observation is None or self.observation.localization is None:
+            return None
+        loc = self.observation.localization
+        bbox = list(loc.box) if loc.box is not None else None
+        landmarks_px: List[List[float]] = []
+        if bbox is not None and loc.points:
+            x1, y1, x2, y2 = bbox
+            bw, bh = (x2 - x1), (y2 - y1)
+            landmarks_px = [[round(x1 + px * bw, 2), round(y1 + py * bh, 2)] for px, py in loc.points]
+        return {
+            "status": loc.status,
+            "bbox": bbox,
+            "box": bbox,
+            "boxes": [list(b) for b in loc.boxes],
+            "image_width": loc.image_width,
+            "image_height": loc.image_height,
+            "landmarks": landmarks_px,
+            "points": [list(pt) for pt in loc.points],
+            "coordinate_space": loc.coordinate_space,
+            "detection_source": loc.detection_source,
+            "landmark_source": loc.landmark_source,
+            "detector_score": loc.detector_score,
+            "verifier_score": loc.verifier_score,
+            "note": loc.note,
+        }
+
+    @computed_field
+    @property
+    def visual_cues(self) -> Optional[Dict[str, dict]]:
+        if self.simulated or self.status != AnalysisStatus.succeeded:
+            return None
+        if self.observation is not None and self.observation.units is not None:
+            mapping = (
+                ("ear", "ears", "耳朵姿态"),
+                ("orbital", "eyes", "眼眶收紧"),
+                ("muzzle", "muzzle", "口鼻紧张"),
+                ("whisker", "whiskers", "胡须变化"),
+                ("head", "head", "头部姿态"),
+            )
+            cues: Dict[str, dict] = {}
+            for out_key, obs_key, label in mapping:
+                unit = getattr(self.observation.units, obs_key)
+                cues[out_key] = {
+                    "score": unit.score,
+                    "label": label,
+                    "evidence": unit.evidence,
+                    "unscorable_reason": unit.unscorable_reason,
+                }
+            return cues
+        if self.fgs is not None:
+            return {k: v.model_dump() for k, v in self.fgs.units.items()}
+        return None
+
+    @computed_field
+    @property
     def medical_disclaimer(self) -> str:
         return MEDICAL_DISCLAIMER
 
@@ -456,6 +512,7 @@ class QualityGateOut(BaseModel):
     quality_checks: Dict[str, bool]
     guidance: List[str]
     diagnostics: Dict[str, float | int] = Field(default_factory=dict)
+    cat_present: Optional[bool] = None
 
 
 TELEMETRY_EVENT_NAMES = (
@@ -495,6 +552,15 @@ class CapabilityOut(BaseModel):
     api_version: str
     environment: str
     provider: str
+    simulated: bool = False
+    model_version: Optional[str] = None
+    dataset_version: Optional[str] = None
+    device: Optional[str] = None
+    detector_loaded: bool = False
+    landmark_loaded: bool = False
+    pain_model_loaded: bool = False
+    pain_model_tier: Literal["v3", "v1-ensemble", "multimodal", "demo", "reserved"] = "reserved"
+    summary: Optional[str] = None
     face_analysis: dict
     medical_boundary: str
 
@@ -521,6 +587,12 @@ class HomeSummaryListOut(BaseModel):
 
 
 class LandmarkPreviewIn(BaseModel):
+    box: Tuple[float, float, float, float]
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+
+class LandmarkPreviewByMediaIn(BaseModel):
+    media_id: str = Field(min_length=1, max_length=64)
     box: Tuple[float, float, float, float]
     model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
 

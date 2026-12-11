@@ -1,10 +1,16 @@
-"""Run the locally trained CatFLW landmark regressor on a known cat-face crop.
+"""Run locally trained 48-point cat facial landmark regressors on a face crop.
+
+Supports both:
+- `ml/` multiscale / spatial Ridge checkpoints (`model_state`, e.g. `research/coco-v1/weights/multiscale/best.pt`)
+- legacy CatFLW spatial/linear checkpoints (`state_dict`, e.g. `catflw-crop-v4.pt`)
 
 This model has no face detector, quality verifier, or pain classifier.
 """
 
 import math
 from pathlib import Path
+
+from .local_vision import CATFLW_V1, CATFLW_V2, ML_LANDMARK_V1, ML_LANDMARK_V2, _UnifiedLandmarkModel
 
 
 class CatFLWLandmarks:
@@ -19,7 +25,12 @@ class CatFLWLandmarks:
             raise FileNotFoundError(checkpoint_path)
         state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
         architecture = state.get("architecture")
-        if architecture not in ("mobilenet_v3_small_48_point_head", ARCHITECTURE):
+        if architecture in (ML_LANDMARK_V1, ML_LANDMARK_V2):
+            self._unified = _UnifiedLandmarkModel(checkpoint_path, device="cpu")
+            self.model = self._unified.model
+            self.image_size = self._unified.image_size
+            return
+        if architecture not in (CATFLW_V1, ARCHITECTURE, CATFLW_V2):
             raise ValueError("unsupported CatFLW checkpoint architecture")
         image_size = state.get("image_size")
         if not isinstance(image_size, int) or image_size < 64:
@@ -30,6 +41,7 @@ class CatFLWLandmarks:
             model = mobilenet_v3_small(weights=None)
             model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, 96)
         model.load_state_dict(state["state_dict"])
+        self._unified = None
         self.model = model.eval()
         self.image_size = image_size
 
@@ -46,6 +58,12 @@ class CatFLWLandmarks:
         x1, y1, x2, y2 = box
         if not (0 <= x1 < x2 <= image.width and 0 <= y1 < y2 <= image.height):
             raise ValueError("face box outside image")
+
+        unified = getattr(self, "_unified", None)
+        if unified is not None:
+            _, points_norm = unified.predict(image, box)
+            return tuple((float(px), float(py)) for px, py in points_norm)
+
         crop_box = (math.floor(x1), math.floor(y1), math.ceil(x2), math.ceil(y2))
         crop = image.convert("RGB").crop(crop_box)
         transform = transforms.Compose([
