@@ -9,6 +9,7 @@ from io import BytesIO
 import json
 import math
 from pathlib import Path
+import socket
 import zipfile
 
 from fastapi.testclient import TestClient
@@ -19,6 +20,7 @@ import pytest
 from image_data import TEST_JPEG
 from petmind.ai.local_vision import (
     DEFAULT_LANDMARK_WEIGHTS,
+    DEFAULT_PAIN_V3_MANIFEST,
     DEFAULT_SSD_WEIGHTS,
     LocalVisionProvider,
     _PainEnsemble,
@@ -154,6 +156,62 @@ def test_capabilities_exposes_rich_local_vision_fields(monkeypatch):
         assert data["summary"]
         assert data["face_analysis"]["status"] == "local_ready"
         assert data["face_analysis"]["observation"]["external_processing"] is False
+
+
+def test_committed_pain_v3_autodiscovery_capabilities_and_offline_cpu_cuda(monkeypatch):
+    """The committed v3 manifest must be selected without a network dependency.
+
+    This covers the production discovery path, the public capabilities endpoint,
+    and an actual CPU/CUDA inference through LocalVisionProvider's ensemble.
+    """
+    torch = pytest.importorskip("torch")
+    assert DEFAULT_PAIN_V3_MANIFEST.is_file()
+    manifest = json.loads(DEFAULT_PAIN_V3_MANIFEST.read_text(encoding="utf-8"))
+
+    def offline_only(*_args, **_kwargs):
+        raise AssertionError("Local pain-v3 inference must not open a network connection")
+
+    monkeypatch.setattr(socket, "create_connection", offline_only)
+
+    cap = local_vision_capability()
+    assert cap["available"] is True
+    assert cap["pain_model_tier"] == "v3"
+    assert cap["model_version"] == manifest["model_version"]
+
+    local_settings = Settings(_env_file=None, analysis_provider="local", rate_limit_backend="memory")
+    monkeypatch.setattr("petmind.api.get_settings", lambda: local_settings)
+    with TestClient(app) as client:
+        response = client.get("/api/v1/capabilities")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["provider"] == "local-vision"
+        assert body["pain_model_tier"] == "v3"
+        assert body["model_version"] == manifest["model_version"]
+
+    image = Image.new("RGB", (160, 160), (127, 118, 109))
+    bbox = (20, 20, 140, 140)
+    landmarks = np.array(
+        [[30.0 + (i % 8) * 13.0, 30.0 + (i // 8) * 16.0] for i in range(48)], dtype=np.float32
+    )
+
+    cpu_provider = LocalVisionProvider(device="cpu")
+    cpu_ensemble = cpu_provider._ensure_pain()
+    assert cpu_ensemble.tier == "v3"
+    assert all(member._runtime_device == "cpu" for member in cpu_ensemble.members)
+    assert all(member.padding == 0.0 for member in cpu_ensemble.members)
+    assert cpu_ensemble.abstain_enabled is True
+    assert cpu_ensemble.min_margin == manifest["abstain_band"]["min_margin"]
+    assert cpu_ensemble.max_model_disagreement == manifest["abstain_band"]["max_model_disagreement"]
+    cpu_result = cpu_ensemble.predict(image, bbox, landmarks)
+    assert math.isfinite(cpu_result["pain_probability"])
+
+    if torch.cuda.is_available():
+        cuda_provider = LocalVisionProvider(device="cuda")
+        cuda_ensemble = cuda_provider._ensure_pain()
+        assert cuda_ensemble.tier == "v3"
+        assert all(member._runtime_device == "cuda" for member in cuda_ensemble.members)
+        cuda_result = cuda_ensemble.predict(image, bbox, landmarks)
+        assert cuda_result["pain_probability"] == pytest.approx(cpu_result["pain_probability"], abs=1e-2)
 
 
 def test_local_vision_uses_display_oriented_coordinates_for_exif_portrait(monkeypatch):
