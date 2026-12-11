@@ -237,7 +237,11 @@ def _parse_manifest_entries(manifest: Dict[str, Any], base_dir: Path) -> List[Di
     raw_models = manifest.get("models")
     entries: List[Dict[str, Any]] = []
     default_size = int(manifest.get("input_size", 224))
-    default_padding = float(manifest.get("padding", 0.15))
+    # The exported pain-v3 contract crops exactly the detector/GT box.  An
+    # implicit margin here is especially dangerous: it changes both the image
+    # pixels and the crop-normalized geometry while still producing plausible
+    # scores.  Older manifests can opt into a margin by declaring it.
+    default_padding = float(manifest.get("padding", 0.0))
     default_mean = tuple(float(v) for v in manifest.get("mean", IMAGENET_MEAN))
     default_std = tuple(float(v) for v in manifest.get("std", IMAGENET_STD))
     default_tta = bool(manifest.get("tta_flip", True))
@@ -837,9 +841,8 @@ class _PainEnsemble:
         self.min_margin: float = 0.04
         self.risk_low_max: float = 0.38
         self.risk_medium_max: float = 0.68
-        self.abstain_low: Optional[float] = None
-        self.abstain_high: Optional[float] = None
         self.max_model_disagreement: float = 0.45
+        self.abstain_enabled: bool = True
 
         if v3_path.is_file():
             self._load_v3_manifest(v3_path)
@@ -868,13 +871,26 @@ class _PainEnsemble:
         self.risk_medium_max = float(rt.get("medium_max", 0.65))
 
         ab = manifest.get("abstain_band") if isinstance(manifest.get("abstain_band"), dict) else None
-        if ab is not None and "low" in ab and "high" in ab:
-            self.abstain_low = float(ab["low"])
-            self.abstain_high = float(ab["high"])
-        self.min_margin = float(manifest.get("min_margin", cal.get("min_margin", 0.0)))
-        self.max_model_disagreement = float(
-            manifest.get("max_model_disagreement", manifest.get("max_disagreement", 0.45))
-        )
+        if ab is not None:
+            # Match eval_pain_v3.py exactly: the v3 manifest owns both the
+            # enable flag and the two abstention thresholds under abstain_band.
+            # Do not silently apply a default disagreement gate when it is
+            # disabled, otherwise a serving-only abstention skew is created.
+            self.abstain_enabled = bool(ab.get("enabled", False))
+            self.min_margin = float(ab.get("min_margin", 0.0))
+            self.max_model_disagreement = float(ab.get("max_model_disagreement", math.inf))
+        else:
+            # Keep the pre-manifest flat-key contract working for custom/legacy
+            # deployments, while making it opt-in instead of applying an
+            # undeclared disagreement threshold.
+            self.min_margin = float(manifest.get("min_margin", cal.get("min_margin", 0.0)))
+            self.max_model_disagreement = float(
+                manifest.get("max_model_disagreement", manifest.get("max_disagreement", math.inf))
+            )
+            self.abstain_enabled = any(
+                key in manifest or key in cal
+                for key in ("min_margin", "max_model_disagreement", "max_disagreement")
+            )
 
     def _load_v1_committed(self) -> None:
         v1 = _committed_v1_paths()
@@ -938,15 +954,13 @@ class _PainEnsemble:
         agreement = max(0.0, 1.0 - disagreement * 0.85)
         confidence = max(0.30, min(0.96, 0.55 * agreement + 0.45 * (0.45 + 0.55 * decisiveness)))
 
-        margin_abstain = self.min_margin > 0.0 and abs(fused_prob - self.decision_threshold) < self.min_margin
-        band_abstain = (
-            self.abstain_low is not None
-            and self.abstain_high is not None
-            and self.abstain_low < self.abstain_high
-            and self.abstain_low <= fused_prob <= self.abstain_high
+        margin_abstain = (
+            self.abstain_enabled
+            and self.min_margin > 0.0
+            and abs(fused_prob - self.decision_threshold) < self.min_margin
         )
-        disagree_abstain = disagreement > self.max_model_disagreement
-        abstain = bool(margin_abstain or band_abstain or disagree_abstain)
+        disagree_abstain = self.abstain_enabled and disagreement > self.max_model_disagreement
+        abstain = bool(margin_abstain or disagree_abstain)
 
         if abstain:
             risk_level = "unable"
