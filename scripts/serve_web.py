@@ -23,6 +23,7 @@ STATIC_FILES = {
     "/ui-kit.js": "ui-kit.js", "/style.css": "style.css",
     "/design-tokens.css": "design-tokens.css",
 }
+IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 HOP_BY_HOP_HEADERS = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailer", "transfer-encoding", "upgrade",
@@ -117,10 +118,12 @@ def make_handler(api_port: int):
                 content_type = "text/css"
             elif source.suffix == ".html":
                 content_type = "text/html"
+            elif source.suffix.lower() in IMAGE_TYPES:
+                content_type = IMAGE_TYPES[source.suffix.lower()]
             self._send_bytes(HTTPStatus.OK, body, {
                 "Content-Type": f"{content_type or 'application/octet-stream'}; charset=utf-8"
                 if (content_type or "").startswith(("text/", "application/javascript")) else (content_type or "application/octet-stream"),
-                "Cache-Control": "no-store",
+                "Cache-Control": "public, max-age=86400" if source.suffix.lower() in IMAGE_TYPES else "no-store",
                 "X-Content-Type-Options": "nosniff",
             })
 

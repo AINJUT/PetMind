@@ -633,6 +633,74 @@
       '<circle cx="46.5" cy="9.5" r="2.2" fill="var(--pm-gold, #C8A26A)"/><circle cx="17" cy="51" r="1.4" fill="currentColor" opacity=".5"/></svg>';
   }
 
+  /* ------------------------------------- Bohemian caravan · 吉普赛立绘 */
+  /**
+   * The eight hand-painted Gypsy cat illustrations, served locally from assets/gypsy/.
+   * w/h are the optimized pixel sizes so the browser reserves space (no layout shift).
+   */
+  var GYPSY_ART = {
+    hero: { file: "hero-caravan-cat.jpg", w: 960, h: 720, alt: "系着流苏围巾的虎斑猫端坐在织纹软垫上，身旁挂着一盏摩洛哥灯" },
+    onboard: { file: "onboard-oracle-cat.jpg", w: 960, h: 960, alt: "铺着流苏织毯的藤篮里，蓝眼睛小猫探出头来，头顶是新月与星星" },
+    capture: { file: "capture-frame-cat.jpg", w: 960, h: 960, alt: "金色月相花环中，银虎斑猫端坐着正对画面" },
+    analyzing: { file: "analyzing-celestial-cat.jpg", w: 960, h: 960, alt: "月相拱门下，蓝灰色猫咪闭着眼安静端坐" },
+    calm: { file: "result-calm-cat.jpg", w: 960, h: 720, alt: "阳光里，橘猫蜷在刺绣软垫上安睡，身旁是蕨草和一杯茶" },
+    watch: { file: "result-watch-cat.jpg", w: 960, h: 720, alt: "新月下，灰白猫咪裹着流苏织毯安静休息" },
+    records: { file: "records-journal-cat.jpg", w: 960, h: 540, alt: "三花猫趴在打开的手记旁，身边是星盘和摩洛哥花砖" },
+    gallery: { file: "me-gallery-cat.jpg", w: 960, h: 540, alt: "摩洛哥阳台上，布偶猫和橘猫各自卧在织纹软垫上" }
+  };
+  var GYPSY_BASE = "assets/gypsy/";
+  function gypsyArtSrc(key) { var a = GYPSY_ART[key]; return a ? GYPSY_BASE + a.file : ""; }
+
+  /** Crescent moon flanked by two stars: the antique-brass crest used on arches and dividers. */
+  function gypsyCrest(opts) {
+    opts = opts || {};
+    var w = opts.size || 64;
+    return '<svg class="pm-gypsy-crest ' + escapeHtml(opts.className || "") + '" width="' + w + '" height="' + Math.round(w * 0.375) + '" viewBox="0 0 64 24" fill="none" aria-hidden="true" focusable="false">' +
+      '<path d="M32 3.2a8.8 8.8 0 1 0 6.4 15.1 7.2 7.2 0 1 1-6.4-15.1z" fill="currentColor"/>' +
+      '<path d="M12 12l1.3-3 1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3z" fill="currentColor" opacity=".85"/>' +
+      '<path d="M52 12l1.3-3 1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3z" fill="currentColor" opacity=".85"/>' +
+      '<circle cx="3" cy="13.3" r="1.1" fill="currentColor" opacity=".6"/><circle cx="61" cy="13.3" r="1.1" fill="currentColor" opacity=".6"/></svg>';
+  }
+
+  /** Star-and-moon hairline divider. opts: { className, label } */
+  function gypsyDivider(opts) {
+    opts = opts || {};
+    return '<div class="pm-gypsy-divider ' + escapeHtml(opts.className || "") + '" aria-hidden="true"><i></i>' + gypsyCrest({ size: 52 }) +
+      (opts.label ? "<span>" + escapeHtml(opts.label) + "</span>" + gypsyCrest({ size: 52 }) : "") + "<i></i></div>";
+  }
+
+  /**
+   * One framed 立绘. opts: { frame: "arch" | "wide" | "medallion" | "oval", className, caption, eager }
+   * Purely decorative alongside real content, so it never carries data-* hooks the app binds to.
+   */
+  function gypsyArt(key, opts) {
+    opts = opts || {};
+    var a = GYPSY_ART[key];
+    if (!a) return "";
+    var frame = opts.frame || "arch";
+    return '<figure class="pm-gypsy-art pm-gypsy-art--' + escapeHtml(frame) + " " + escapeHtml(opts.className || "") + '" data-gypsy-art="' + escapeHtml(key) + '">' +
+      '<span class="pm-gypsy-art__frame"><img src="' + GYPSY_BASE + a.file + '" alt="' + escapeHtml(a.alt) + '" width="' + a.w + '" height="' + a.h + '" decoding="async"' + (opts.lazy ? ' loading="lazy"' : "") + ">" +
+      '<i class="pm-gypsy-art__corner pm-gypsy-art__corner--tl"></i><i class="pm-gypsy-art__corner pm-gypsy-art__corner--tr"></i><i class="pm-gypsy-art__corner pm-gypsy-art__corner--bl"></i><i class="pm-gypsy-art__corner pm-gypsy-art__corner--br"></i></span>' +
+      (frame === "arch" || frame === "medallion" ? '<span class="pm-gypsy-art__crest">' + gypsyCrest({ size: 56 }) + "</span>" : "") +
+      (opts.caption ? '<figcaption class="pm-gypsy-art__caption">' + escapeHtml(opts.caption) + "</figcaption>" : "") + "</figure>";
+  }
+
+  /** "今日旅车小签": a restrained daily fortune-style care line, picked by day. */
+  var CARAVAN_SLIPS = [
+    "宜：在窗边留一块晒得到太阳的软垫。",
+    "宜：慢慢眨眼，等它回你一个眨眼。",
+    "宜：添一碗新鲜的水，放在安静的角落。",
+    "宜：梳毛五分钟，顺便摸摸它哪里不舒服。",
+    "宜：记下它今天的胃口，比什么都诚实。",
+    "宜：在它打盹时轻轻拍一张正脸照。",
+    "宜：陪它玩一会儿逗猫棒，然后让它赢。"
+  ];
+  function caravanSlip(dayIndex) {
+    var d = Number(dayIndex);
+    if (!isFinite(d)) { var now = new Date(); d = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000); }
+    return CARAVAN_SLIPS[((Math.floor(d) % CARAVAN_SLIPS.length) + CARAVAN_SLIPS.length) % CARAVAN_SLIPS.length];
+  }
+
   var WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
   /** "12月11日 · 星期五 · 温柔守护日记" */
   function seasonStamp(now) {
@@ -901,9 +969,9 @@
   function rail(opts) {
     opts = opts || {};
     var attr = opts.attr || "data-go";
-    return '<aside class="pm-rail" aria-label="主导航">' + brand() +
+    return '<aside class="pm-rail" aria-label="主导航"><div class="pm-rail__crest">' + brand({ tagline: "猫咪旅车 · 健康手记" }) + gypsyDivider({ className: "pm-rail__rule" }) + "</div>" +
       '<nav class="pm-rail__nav">' + NAV.map(function (n) { return navButton(n, opts.active, attr, "pm-rail__item"); }).join("") + "</nav>" +
-      '<div class="pm-rail__foot">' + (opts.footer || '<div class="pm-rail__note">PetMind 提供健康观察辅助信息，不能替代兽医诊断。</div>') + "</div></aside>";
+      '<div class="pm-rail__foot"><span class="pm-rail__moon" aria-hidden="true">' + gypsyCrest({ size: 72 }) + "</span>" + (opts.footer || '<div class="pm-rail__note">PetMind 提供健康观察辅助信息，不能替代兽医诊断。</div>') + "</div></aside>";
   }
 
   /* ------------------------------------------------ cat context (header + sheet) */
@@ -1147,6 +1215,7 @@
     scoreDots: scoreDots, fgsCard: fgsCard, fgsPanel: fgsPanel,
     catFaceGuideSvg: catFaceGuideSvg, captureViewfinder: captureViewfinder, captureChecklist: captureChecklist, catFaceGuide: catFaceGuide,
     qualityGauge: qualityGauge, qualityGate: qualityGate,
+    GYPSY_ART: GYPSY_ART, gypsyArt: gypsyArt, gypsyArtSrc: gypsyArtSrc, gypsyCrest: gypsyCrest, gypsyDivider: gypsyDivider, caravanSlip: caravanSlip, CARAVAN_SLIPS: CARAVAN_SLIPS,
     analyzingState: analyzingState, analyzingProgress: analyzingProgress, botanicalSprig: botanicalSprig, seasonStamp: seasonStamp,
     careTip: careTip, CARE_TIPS: CARE_TIPS, dailyNote: dailyNote, careNote: careNote, fgsEveryday: fgsEveryday,
     trendChart: trendChart, trendLegend: trendLegend, sparkline: sparkline, baselineProgress: baselineProgress, baselineDeviation: baselineDeviation,

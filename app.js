@@ -298,11 +298,15 @@ function pmAvatar(cat, size = "lg") {
 // Legacy rows may still hold an avatar key ("ginger") as their colour: never show that raw key to people.
 const pmCoatLabel = value => { const found = (UI?.CAT_COATS || []).find(item => item.coat === value); return found ? found.label : value; };
 const pmCatMeta = cat => [cat?.breed || "待完善品种", pmCoatLabel(cat?.coat_color), ({short:"短毛",long:"长毛"})[cat?.coat_length]].filter(Boolean).join(" · ");
+// Bohemian caravan 立绘: purely decorative companions, never interactive, never data-bound.
+const pmArt = (key, opts = {}) => UI?.gypsyArt ? UI.gypsyArt(key, opts) : "";
 const pmAgePill = cat => UI?.humanAgePill ? UI.humanAgePill(pmCatAgeMonths(cat)) : "";
 function pmPortraitCard() {
   if (!state.cat) return "";
   const note = UI?.dailyNote ? UI.dailyNote() : "";
-  return `<section class="pm-portrait-card" aria-label="今日肖像"><span class="pm-editorial-eyebrow">DAILY PORTRAIT · 今日肖像</span>${pmCatHeader()}${note ? `<p class="pm-portrait-card__note"><em>今日小记</em>${esc(note)}</p>` : ""}</section>`;
+  const slip = UI?.caravanSlip ? `<p class="pm-caravan-slip"><em>今日旅车小签</em><span>${esc(UI.caravanSlip())}</span></p>` : "";
+  const art = pmArt("hero",{frame:"arch",className:"pm-caravan-hero__art"});
+  return `<section class="pm-portrait-card${art ? " pm-caravan-hero" : ""}" aria-label="今日肖像"><div class="pm-caravan-hero__text"><span class="pm-editorial-eyebrow">DAILY PORTRAIT · 今日肖像</span>${pmCatHeader()}${note ? `<p class="pm-portrait-card__note"><em>今日小记</em>${esc(note)}</p>` : ""}${slip}</div>${art}</section>`;
 }
 function pmCareTipCard() {
   if (!UI?.careTip) return "";
@@ -517,7 +521,9 @@ function bindCatForm(form) {
 
 /* ------------------------------------------------------------ 观察 today */
 function pmQuickCreate() {
-  return `<div class="pm-onboard-wrap">${pmCatForm({mode:"quick"})}</div>`;
+  const art = pmArt("onboard",{frame:"arch"});
+  const intro = art ? `<aside class="pm-onboard-art">${art}<p class="pm-onboard-art__line"><em>旅车新成员</em>每只猫咪都有属于自己的小星图。先告诉我们它的名字和年龄，就能开始第一次观察。</p></aside>` : "";
+  return `<div class="pm-onboard-wrap${intro ? " pm-onboard-wrap--gypsy" : ""}">${intro}${pmCatForm({mode:"quick"})}</div>`;
 }
 function pmTodayStatus() {
   const summary = state.summary || {};
@@ -564,7 +570,7 @@ function pmCapture() {
   if (pmCameraStream) {
     body = `<div class="pm-shutter-row"><button class="pm-shutter is-ready" id="take-camera-photo" data-capture-cta aria-label="拍照"><span></span></button></div><div class="pm-row pm-row--center"><button type="button" class="pm-link" id="stop-camera">关闭取景，改为选择照片</button></div>`;
   } else if (!inFlow) {
-    body = `<label class="pm-btn pm-btn--primary pm-btn--hero pm-btn--block" for="photo" data-capture-cta>${pmIcon("camera",22)}拍照观察</label>${input}<div class="pm-row pm-row--center pm-row--wrap"><span class="pm-hint">支持拍照或从相册选择 · JPG / PNG / WEBP · 最大 8MB</span></div><p class="pm-capture-tip">${UI?.pawIcon ? UI.pawIcon({size:14}) : ""}不用强迫它看镜头，趁它放松发呆或晒太阳时轻拍就好</p><div class="pm-row pm-row--center"><button type="button" class="pm-link" id="start-camera">使用实时取景</button></div>`;
+    body = `<label class="pm-btn pm-btn--primary pm-btn--hero pm-btn--block" for="photo" data-capture-cta>${pmIcon("camera",22)}拍照观察</label>${input}<div class="pm-row pm-row--center pm-row--wrap"><span class="pm-hint">支持拍照或从相册选择 · JPG / PNG / WEBP · 最大 8MB</span></div><p class="pm-capture-tip">${UI?.pawIcon ? UI.pawIcon({size:14}) : ""}不用强迫它看镜头，趁它放松发呆或晒太阳时轻拍就好</p><div class="pm-row pm-row--center"><button type="button" class="pm-link" id="start-camera">使用实时取景</button></div>${pmCaptureCompanion()}`;
   } else if (pmQualityLoading || !pmQuality) {
     body = `<div class="pm-quality-loading" role="status"><span class="pm-spinner" aria-hidden="true"></span>正在检查照片质量…</div>`;
   } else {
@@ -578,12 +584,19 @@ function pmCapture() {
     body = `${gate}${warning}${tier === "reject" ? "" : pmConsentBlock()}${pmServiceNotes()}${actions}`;
   }
   const caption = `<div class="pm-film-caption" aria-hidden="true"><span>FGS · 48-POINT STUDIO</span><span class="pm-num">No. ${String((state.summary?.total_observations || 0) + 1).padStart(2,"0")}</span></div>`;
-  return `<section class="pm-card pm-capture-card" id="capture-card">${head}<div class="pm-capture-card__body"><div class="pm-capture-card__finder"><div class="pm-studio-frame"><i class="pm-reticle pm-reticle--tl"></i><i class="pm-reticle pm-reticle--tr"></i><i class="pm-reticle pm-reticle--bl"></i><i class="pm-reticle pm-reticle--br"></i>${finder}</div>${caption}</div><div class="pm-stack pm-capture-card__panel">${body}${inFlow ? "" : pmServiceNotes()}</div></div></section>`;
+  return `<section class="pm-card pm-capture-card" id="capture-card">${head}<div class="pm-kilim-band" aria-hidden="true"></div><div class="pm-capture-card__body"><div class="pm-capture-card__finder"><div class="pm-studio-frame"><i class="pm-reticle pm-reticle--tl"></i><i class="pm-reticle pm-reticle--tr"></i><i class="pm-reticle pm-reticle--bl"></i><i class="pm-reticle pm-reticle--br"></i>${finder}</div>${caption}</div><div class="pm-stack pm-capture-card__panel">${body}${inFlow ? "" : pmServiceNotes()}</div></div></section>`;
+}
+// A small illustrated companion beside the single capture CTA: a model pose, not a second action.
+function pmCaptureCompanion() {
+  const art = pmArt("capture",{frame:"bare",className:"pm-capture-companion__art"});
+  return art ? `<div class="pm-capture-companion">${art}<p><em>月光花环小模特</em>像它这样端坐、正对镜头，双耳、双眼和口鼻都在画面里，就是一张好照片。</p></div>` : "";
 }
 function pmAnalyzingCard() {
   const media = photo ? `<img src="${esc(photo)}" alt="正在处理的猫咪照片">` : "";
   const name = state.cat?.name || "猫咪";
-  return `<section class="pm-card pm-analyzing-card" data-analyzing-cat="${esc(state.cat?.id || "")}">${UI.analyzingState({step:pmAnalysisStep,frac:pmAnalysisFrac,name,coat:pmCatCoat(state.cat),photo:media,title:`正在细细读懂 ${name} 的表情`,subtitle:"可以离开此页，任务会在后台继续，完成后可在「记录」查看。"})}</section>`;
+  const art = pmArt("analyzing",{frame:"bare"});
+  const ritual = art ? `<div class="pm-analyzing-art" aria-hidden="true"><span class="pm-analyzing-art__stars"></span><span class="pm-analyzing-art__glow"></span>${art}<span class="pm-analyzing-art__caption">月相拱门 · 静候片刻</span></div>` : "";
+  return `<section class="pm-card pm-analyzing-card${ritual ? " has-ritual" : ""}" data-analyzing-cat="${esc(state.cat?.id || "")}">${ritual}${UI.analyzingState({step:pmAnalysisStep,frac:pmAnalysisFrac,name,coat:pmCatCoat(state.cat),photo:media,title:`正在细细读懂 ${name} 的表情`,subtitle:"可以离开此页，任务会在后台继续，完成后可在「记录」查看。"})}</section>`;
 }
 /**
  * Live analyzing updates WITHOUT re-rendering #app: only the step classes, story line,
@@ -711,6 +724,12 @@ function pmRecordsInsights() {
   const pill = (label, value, unit = "") => `<div class="pm-insight"><span class="pm-insight__label">${label}</span><strong class="pm-insight__value"><span class="pm-num">${value}</span>${unit ? `<em>${unit}</em>` : ""}</strong></div>`;
   return `<div class="pm-insights" aria-label="记录概览">${pill("记录天数",days,"天")}${pill("本期状态",esc(status))}${pill("有效观察",valid,"次")}</div>`;
 }
+/** Illustrated moon-phase journal banner that carries the 7/30/90/全部 selector. */
+function pmJournalBanner(selector) {
+  const art = pmArt("records",{frame:"wide"});
+  if (!art) return selector;
+  return `<section class="pm-journal-banner" aria-label="月相健康日记">${art}<div class="pm-journal-banner__body"><span class="pm-editorial-eyebrow">MOON-PHASE JOURNAL · 月相日记</span><p class="pm-journal-banner__line">每一页都记着 ${esc(state.cat?.name || "它")} 的平常模样。选一个时间范围，慢慢翻看。</p>${selector}</div></section>`;
+}
 function pmRecordsPage() {
   if (!state.cat) return pmTop("记录","健康观察记录与连续趋势。") + pmEmpty("还没有猫咪档案","先在「观察」中给猫咪起个名字，就可以开始记录。",`<button class="pm-btn pm-btn--primary pm-btn--sm" data-go="today">去观察</button>`);
   const ranges = [[7,"7日"],[30,"30日"],[90,"90日"],["all","全部"]];
@@ -718,7 +737,7 @@ function pmRecordsPage() {
   const risks = [["","全部结果"],["low","低风险"],["medium","中等风险"],["high","较高风险"],["unable","无法判断"]];
   const statuses = [["","全部状态"],["succeeded","已完成"],["processing","处理中"],["failed","失败"]];
   return pmTop("记录",`${esc(state.cat.name)} 的每次观察，都按时间收在这里。`) +
-    `<div class="pm-stack pm-stack--lg">${pmCatHeader()}<div class="pm-segmented pm-segmented--block" role="tablist" aria-label="时间范围">${ranges.map(([value,label]) => `<button role="tab" data-range="${value}" aria-selected="${pmRange === value}">${label}</button>`).join("")}</div>${pmRecordsInsights()}${pmTrendSection()}<section class="pm-card pm-diary"><div class="pm-card__head"><div><span class="pm-editorial-eyebrow">DIARY ENTRIES</span><h2 class="pm-card__title">观察记录</h2></div></div><div class="pm-filters" aria-label="筛选"><div class="pm-chip-group">${risks.map(([v,l]) => chip("data-filter-risk",v,l,pmHistoryRisk)).join("")}</div><div class="pm-chip-group">${statuses.map(([v,l]) => chip("data-filter-status",v,l,pmHistoryStatus)).join("")}</div></div>${pmHistoryList(true)}</section></div>`;
+    `<div class="pm-stack pm-stack--lg">${pmCatHeader()}${pmJournalBanner(`<div class="pm-segmented pm-segmented--block" role="tablist" aria-label="时间范围">${ranges.map(([value,label]) => `<button role="tab" data-range="${value}" aria-selected="${pmRange === value}">${label}</button>`).join("")}</div>`)}${pmRecordsInsights()}${pmTrendSection()}<section class="pm-card pm-diary"><div class="pm-card__head"><div><span class="pm-editorial-eyebrow">DIARY ENTRIES</span><h2 class="pm-card__title">观察记录</h2></div></div><div class="pm-filters" aria-label="筛选"><div class="pm-chip-group">${risks.map(([v,l]) => chip("data-filter-risk",v,l,pmHistoryRisk)).join("")}</div><div class="pm-chip-group">${statuses.map(([v,l]) => chip("data-filter-status",v,l,pmHistoryStatus)).join("")}</div></div>${pmHistoryList(true)}</section></div>`;
 }
 
 /* --------------------------------------------------------- result view */
@@ -816,7 +835,11 @@ function pmResultPage() {
   const overlay = pmOverlayCard(result);
   const regions = v.items.filter(item => Number.isInteger(item.score) && item.score >= 1).sort((a, b) => b.score - a.score).map(item => item.key);
   const stage = UI?.catLifeStage ? UI.catLifeStage(pmCatAgeMonths(state.cat)) : null;
-  const letter = (showHero || result.status === "unable") && UI?.careNote ? UI.careNote({level:result.status === "unable" ? "unable" : level,name:state.cat?.name,stage,regions,needsVet:v.needsVet}) : "";
+  const letterLevel = result.status === "unable" ? "unable" : level;
+  const note = (showHero || result.status === "unable") && UI?.careNote ? UI.careNote({level:letterLevel,name:state.cat?.name,stage,regions,needsVet:v.needsVet}) : "";
+  // Calm sunlit velvet cat for a low-risk page; the gentle guardian for medium / high / unable.
+  const letterArt = note ? pmArt(letterLevel === "low" ? "calm" : "watch",{frame:"wide",className:"pm-care-letter__art"}) : "";
+  const letter = note ? `<div class="pm-care-letter${letterArt ? " has-art" : ""}" data-letter-art="${letterLevel === "low" ? "calm" : "watch"}">${letterArt}${note}</div>` : "";
   return pmTop("观察结果",pmDate(result.date)) + `<div class="pm-stack pm-stack--lg"><div class="pm-result-top${overlay ? " has-overlay" : ""}"><div class="pm-stack pm-stack--lg">${hero}
 <section class="pm-card pm-result-head pm-stack"><div class="pm-row pm-row--wrap"><span class="pm-pill ${v.needsVet ? "pm-pill--cream" : "pm-pill--sage"}">${v.tag}</span>${result.status === "unable" ? (UI.riskBadge ? UI.riskBadge("unable") : "") : ""}</div><h2 class="pm-result-title">${v.title}</h2>${v.lead ? `<p>${v.lead}</p>` : ""}<p class="pm-hint">${v.sub}</p>${notes}${v.score}${v.scorable ? `<p class="pm-hint">${v.scorable}</p>` : ""}</section>${letter}</div>${overlay}</div>
 <section class="pm-card pm-fgs-section"><div class="pm-card__head"><div><span class="pm-editorial-eyebrow">FELINE GRIMACE SCALE · 5 UNITS</span><h2 class="pm-card__title">五项面部观察</h2><p class="pm-card__sub">每个部位的可见表现与依据；无法评分的项目不计零分。</p></div></div>${UI.fgsPanel(v.items,{disclaimer:false})}</section>
@@ -849,7 +872,7 @@ function pmMePage() {
   }).join("");
   const pilot = state.pilot?.enabled && !state.pilot.invited ? `<section class="pm-card pm-stack"><h2 class="pm-card__title">试用邀请</h2><div class="pm-row pm-row--wrap"><input class="pm-input pm-grow" id="pilot-code" autocomplete="off" placeholder="输入邀请码"><button class="pm-btn pm-btn--secondary" id="claim-pilot">激活邀请</button></div></section>` : "";
   return pmTop("我的","猫咪档案、账户、隐私与服务状态都在这里。") + `<div class="pm-stack pm-stack--lg">
-<section aria-label="猫咪档案" class="pm-gallery-section"><div class="pm-gallery-head"><span class="pm-editorial-eyebrow">PORTRAIT GALLERY</span><h2 class="pm-section-label">我的猫咪画册</h2></div>${cats ? `<ul class="pm-gallery">${cats}</ul>` : `<p class="pm-hint">还没有猫咪档案，添加第一只，一起温柔守护它吧。</p>`}<button type="button" class="pm-btn pm-btn--tonal pm-btn--block pm-me-add" data-go="new-cat">${pmIcon("plus",18)}添加猫咪</button></section>
+<section aria-label="猫咪档案" class="pm-gallery-section">${pmArt("gallery",{frame:"wide",className:"pm-gallery-banner"})}<div class="pm-gallery-head"><span class="pm-editorial-eyebrow">PORTRAIT GALLERY · 摩洛哥阳台</span><h2 class="pm-section-label">我的猫咪画册</h2></div>${cats ? `<ul class="pm-gallery">${cats}</ul>` : `<p class="pm-hint">还没有猫咪档案，添加第一只，一起温柔守护它吧。</p>`}<button type="button" class="pm-btn pm-btn--tonal pm-btn--block pm-me-add" data-go="new-cat">${pmIcon("plus",18)}添加猫咪</button></section>
 <section class="pm-card pm-account" aria-label="账户状态"><div class="pm-account__who"><span class="pm-account__avatar">${pmIcon("user",22)}</span><div class="pm-account__text"><span class="pm-pill ${registered ? "pm-pill--sage" : "pm-pill--outline"}">${registered ? "邮箱账户" : "游客账户"}</span><h2 class="pm-card__title">${registered ? esc(api.tokens?.email) : "升级为邮箱账户"}</h2><p class="pm-card__sub">${registered ? "已登录，可在其他设备登录查看同一份记录。" : "注册后会保留当前猫咪档案与观察记录，并可在其他设备登录。"}</p></div></div>${registered ? `<button class="pm-btn pm-btn--secondary" id="logout">${pmIcon("logout",18)}退出登录</button>` : `<button class="pm-btn pm-btn--primary" id="auth">注册或登录</button>`}</section>${pilot}
 <div class="pm-grid pm-grid--2 pm-me-grid"><section class="pm-card"><h2 class="pm-card__title">本周有效健康观察</h2><strong class="pm-num pm-big-num">${weekly ?? 0}</strong><p class="pm-hint">仅统计真实、成功且质量合格的观察。</p></section>${pmModelStatus()}</div>
 <section class="pm-card pm-stack" aria-label="隐私与授权"><h2 class="pm-card__title">隐私与授权</h2><div class="pm-row pm-row--between"><div><strong>允许用于改善 AI</strong><p class="pm-card__sub">与单次分析授权完全独立，默认关闭，可随时关闭。</p></div><button class="pm-switch" id="training" role="switch" aria-checked="${state.training}" aria-label="允许用于改善 AI"><span></span></button></div><p class="pm-text-secondary">照片仅按你的单次授权完成分析。单条记录可在结果页删除；猫咪档案可在编辑页删除；也可以一次删除全部个人数据。</p><div class="pm-row pm-row--wrap"><button class="pm-btn pm-btn--danger" id="clear">${pmIcon("trash",18)}删除全部个人数据</button></div></section>

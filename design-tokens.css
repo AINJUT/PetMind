@@ -1,41 +1,41 @@
 /* ==========================================================================
-   PetMind Design Tokens · v2.0
-   Aesthetic: "Editorial Cat Studio" (INS 风艺术观察手记)
-   Kinfolk-style linen paper, forest ink, sage, terracotta clay, champagne gold.
+   PetMind Design Tokens · v3.0
+   Aesthetic: "Bohemian Cat Caravan · Tarot Botanical Journal" (吉普赛旅车手记)
+   Sunlit parchment, peacock emerald, antique brass, terracotta, saffron, mulberry.
    100% local: system serif / sans stacks only, no web fonts or CDN requests.
    All component styles in style.css consume these variables only.
    ========================================================================== */
 
 :root {
   /* ---- Canvas & surfaces ------------------------------------------------ */
-  --pm-bg: #F7F3EB;               /* alabaster linen canvas */
-  --pm-surface: #FFFDF8;          /* cotton art paper cards */
-  --pm-surface-subtle: #F2ECE1;   /* oat wells, inputs, segmented tracks */
-  --pm-surface-sunken: #E9E1D3;   /* deeper wells / skeleton base */
-  --pm-surface-glass: rgba(252, 249, 242, 0.8); /* frosted bars */
+  --pm-bg: #F7EFE2;               /* sunlit caravan parchment */
+  --pm-surface: #FDF9F2;          /* warm ivory parchment cards */
+  --pm-surface-subtle: #F3E8D6;   /* oat wells, inputs, segmented tracks */
+  --pm-surface-sunken: #E9DBC4;   /* deeper wells / skeleton base */
+  --pm-surface-glass: rgba(251, 245, 234, 0.97); /* frosted bars */
   --pm-border: rgba(42, 36, 28, 0.09);
   --pm-border-strong: rgba(42, 36, 28, 0.17);
   --pm-divider: rgba(42, 36, 28, 0.06);
 
   /* ---- Brand ------------------------------------------------------------ */
-  --pm-primary: #3E6B5E;          /* editorial sage */
-  --pm-primary-hover: #30574B;    /* deep pine */
-  --pm-primary-press: #26463C;
-  --pm-primary-wash: #E8EFEA;     /* soft sage wash */
-  --pm-primary-wash-strong: #D5E3DB;
+  --pm-primary: #1D5652;          /* deep peacock emerald */
+  --pm-primary-hover: #154440;    /* peacock shadow */
+  --pm-primary-press: #0F3532;
+  --pm-primary-wash: #E3EEEA;     /* soft peacock wash */
+  --pm-primary-wash-strong: #CBE0DA;
   --pm-on-primary: #FFFFFF;
 
-  --pm-accent: #C67D56;           /* terracotta clay */
-  --pm-accent-hover: #A9643F;
-  --pm-accent-wash: #F8EDE2;      /* warm cream */
+  --pm-accent: #C66A48;           /* warm terracotta */
+  --pm-accent-hover: #A5522F;
+  --pm-accent-wash: #F9E8DC;      /* terracotta cream */
   --pm-accent-wash-strong: #EFDBC7;
 
   /* ---- Ink -------------------------------------------------------------- */
-  --pm-ink: #1E2B26;            /* deep forest charcoal */
-  --pm-ink-secondary: #56625C;
-  --pm-ink-muted: #858D87;
+  --pm-ink: #2A2320;            /* caravan walnut ink */
+  --pm-ink-secondary: #5E5249;
+  --pm-ink-muted: #8C7F73;
   --pm-ink-faint: #B3BAB6;
-  --pm-ink-inverse: #F7F3EB;
+  --pm-ink-inverse: #F7EFE2;
 
   /* ---- Clinical 4-state risk palette ------------------------------------ */
   --pm-risk-low: #3A7A63;
@@ -61,14 +61,26 @@
   --pm-viewfinder-ink: #F4F1EA;
 
   /* ---- Editorial accents ----------------------------------------------- */
-  --pm-gold: #C8A26A;             /* warm champagne gold */
-  --pm-gold-soft: #E7D3AE;
+  --pm-gold: #C49245;             /* antique brass gold */
+  --pm-gold-soft: #E8CF9C;
   --pm-rose: #C98A86;             /* muted dusty rose */
   --pm-rose-wash: #F5E6E2;
-  --pm-forest: #1E2B26;
-  --pm-paper: #FFFDF8;
-  --pm-mat: #FBF7EF;              /* gallery mat board */
+  --pm-forest: #173F3C;            /* peacock ink for serif titles */
+  --pm-paper: #FDF9F2;
+  --pm-mat: #FAF2E4;              /* tarot mat board */
   --pm-hairline: rgba(42, 36, 28, 0.09);
+  /* ---- Bohemian caravan jewels ---------------------------------------- */
+  --pm-peacock: #1D5652;
+  --pm-brass: #C49245;
+  --pm-brass-deep: #9C7030;
+  --pm-brass-line: rgba(196, 146, 69, 0.55);
+  --pm-brass-hair: rgba(196, 146, 69, 0.32);
+  --pm-terracotta: #C66A48;
+  --pm-saffron: #D69A42;
+  --pm-mulberry: #7B3E54;
+  --pm-mulberry-wash: #F3E4E7;
+  --pm-kilim-lattice: rgba(201, 154, 78, 0.06);
+  --pm-shadow-tapestry: 0 1px 0 rgba(255, 250, 238, 0.8) inset, 0 2px 4px rgba(74, 48, 24, 0.06), 0 22px 44px -24px rgba(74, 48, 24, 0.38);
   --pm-shadow-gallery: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 2px 4px rgba(42, 36, 28, 0.05), 0 18px 40px -22px rgba(42, 36, 28, 0.32);
 
   /* ---- Typography ------------------------------------------------------- */
@@ -125,7 +137,7 @@
   --pm-shadow: 0 1px 2px rgba(42, 36, 28, 0.04), 0 10px 30px -12px rgba(42, 36, 28, 0.14);
   --pm-shadow-lg: 0 2px 4px rgba(42, 36, 28, 0.05), 0 24px 56px -20px rgba(42, 36, 28, 0.22);
   --pm-shadow-primary: 0 10px 26px -8px rgba(30, 43, 38, 0.45);
-  --pm-focus-ring: 0 0 0 3px rgba(62, 107, 94, 0.28);
+  --pm-focus-ring: 0 0 0 3px rgba(29, 86, 82, 0.3);
 
   /* ---- Layout ----------------------------------------------------------- */
   --pm-content-max: 1040px;

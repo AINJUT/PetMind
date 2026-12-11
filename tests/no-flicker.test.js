@@ -174,6 +174,6 @@ test("visual layer stays self-contained: no web fonts, CDNs or remote URLs", () 
     assert.doesNotMatch(text.replace(/http:\/\/www\.w3\.org\/[0-9/a-z]+/g, ""), /https?:\/\/(?!localhost|127\.0\.0\.1)[a-z]/i, file);
   }
   const tokens = fs.readFileSync("design-tokens.css", "utf8");
-  assert.match(tokens, /--pm-bg: #F7F3EB/);
+  assert.match(tokens, /--pm-bg: #F7EFE2/);
   assert.match(tokens, /--pm-font-serif: "Songti SC", "STSong"/);
 });

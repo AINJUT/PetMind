@@ -1149,3 +1149,324 @@ body { background: var(--pm-bg); }
   .pm-topbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: linear-gradient(to bottom, rgba(247, 243, 235, 0.95), rgba(247, 243, 235, 0)); pointer-events: none; }
 }
 .pm-card__sub, .pm-risk-hero p, .pm-result-head p, .pm-hint { text-wrap: pretty; }
+
+/* ==========================================================================
+   Layer 4 · Bohemian Cat Caravan · Tarot Botanical Journal (吉普赛旅车手记)
+   Sunlit parchment, kilim lattice, peacock emerald, antique brass double rules,
+   terracotta & saffron tassels, mulberry accents and eight local 立绘 (assets/gypsy).
+   Purely presentational: no new interactions, the 3-tab flow stays untouched.
+   ========================================================================== */
+
+/* ---- Parchment canvas + kilim diamond lattice ---------------------------- */
+body { background: var(--pm-bg); }
+.pm-app { background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath d='M22 3L41 22 22 41 3 22z' fill='none' stroke='rgba(201,154,78,0.16)' stroke-width='1'/%3E%3Cpath d='M22 13l9 9-9 9-9-9z' fill='rgba(201,154,78,0.06)'/%3E%3Ccircle cx='0' cy='0' r='1.6' fill='rgba(198,106,72,0.14)'/%3E%3Ccircle cx='44' cy='0' r='1.6' fill='rgba(198,106,72,0.14)'/%3E%3Ccircle cx='0' cy='44' r='1.6' fill='rgba(198,106,72,0.14)'/%3E%3Ccircle cx='44' cy='44' r='1.6' fill='rgba(198,106,72,0.14)'/%3E%3C/svg%3E"),
+  radial-gradient(62vw 50vh at 0% 0%, rgba(214, 154, 66, 0.22), rgba(214, 154, 66, 0) 70%),
+  radial-gradient(54vw 46vh at 100% 6%, rgba(198, 106, 72, 0.14), rgba(198, 106, 72, 0) 70%),
+  radial-gradient(60vw 50vh at 100% 100%, rgba(29, 86, 82, 0.12), rgba(29, 86, 82, 0) 72%),
+  var(--pm-bg); }
+
+/* Woven kilim band: terracotta ground, peacock zigzag, saffron diamonds, brass selvedge. */
+.pm-kilim-band, .pm-topbar::before, .pm-rail__crest::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='10' viewBox='0 0 28 10'%3E%3Crect width='28' height='10' fill='%23C66A48'/%3E%3Cpath d='M0 10L7 3l7 7 7-7 7 7z' fill='%231D5652'/%3E%3Cpath d='M7 5.4l1.8 1.8L7 9 5.2 7.2zM21 5.4l1.8 1.8L21 9l-1.8-1.8z' fill='%23D69A42'/%3E%3Cpath d='M14 0.8l1.6 1.6L14 4l-1.6-1.6z' fill='%23F7EFE2'/%3E%3Crect width='28' height='1' fill='%23C49245'/%3E%3C/svg%3E") repeat-x left center / auto 100%;
+}
+.pm-kilim-band { position: relative; height: 9px; margin: 2px 0 18px; border-radius: 2px; opacity: 0.85; box-shadow: 0 1px 0 rgba(196, 146, 69, 0.5); }
+
+/* ---- Top bar: opaque parchment, kilim trim, brass hairline ---------------- */
+.pm-topbar { background: var(--pm-bg); box-shadow: 0 1px 0 var(--pm-brass-hair); }
+.pm-topbar::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; opacity: 0.9; pointer-events: none; }
+.pm-topbar__title { color: var(--pm-peacock); }
+@media (max-width: 959px) {
+  .pm-topbar { background: #F7EFE2; backdrop-filter: none; -webkit-backdrop-filter: none; padding-top: 14px; }
+  .pm-topbar::after { background: linear-gradient(to bottom, rgba(247, 239, 226, 0.96), rgba(247, 239, 226, 0)); }
+}
+@media (min-width: 960px) { .pm-topbar { background: transparent; box-shadow: none; } .pm-topbar::before { opacity: 0.75; } }
+
+/* ---- Masthead ----------------------------------------------------------- */
+.pm-masthead { border-bottom: 1px solid var(--pm-brass-hair); }
+.pm-masthead::after { left: 0; bottom: -5px; width: 120px; height: 9px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='9' viewBox='0 0 120 9'%3E%3Cpath d='M0 4.5h44M76 4.5h44' stroke='%23C49245' stroke-width='1'/%3E%3Cpath d='M60 .6a3.9 3.9 0 1 0 2.9 6.7 3.2 3.2 0 1 1-2.9-6.7z' fill='%23C49245'/%3E%3Cpath d='M50 3.5l1-2 1 2 2 1-2 1-1 2-1-2-2-1zM68 3.5l1-2 1 2 2 1-2 1-1 2-1-2-2-1z' fill='%23C49245'/%3E%3C/svg%3E") no-repeat left center; }
+.pm-masthead__sprig { color: var(--pm-brass); opacity: 0.95; }
+.pm-masthead__stamp { border-top-color: var(--pm-brass-hair); color: var(--pm-brass-deep); }
+.pm-editorial-eyebrow { color: var(--pm-terracotta); }
+.pm-editorial-eyebrow::before { content: "✦"; width: auto; height: auto; background: none; color: var(--pm-brass); opacity: 1; font-size: 9px; letter-spacing: 0; }
+
+/* ---- Desktop rail: a hand-bound caravan folio ---------------------------- */
+.pm-rail__crest { display: grid; gap: 0; }
+@media (min-width: 960px) {
+  .pm-rail { background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M18 3l15 15-15 15L3 18z' fill='none' stroke='rgba(201,154,78,0.12)'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #FBF4E7 0%, #F5EADA 100%);
+    border-right: 1px solid var(--pm-brass-line); box-shadow: inset -5px 0 0 #FBF4E7, inset -6px 0 0 var(--pm-brass-hair); padding: 0 18px 22px; }
+  .pm-rail__crest { position: relative; margin: 0 -18px; padding: 30px 20px 16px; background: radial-gradient(120% 90% at 50% 0%, #24665F 0%, var(--pm-peacock) 55%, #154440 100%); color: #F7EFE2; border-bottom: 1px solid var(--pm-brass); }
+  .pm-rail__crest::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 9px; }
+  .pm-rail__crest .pm-brand { color: #F7EFE2; }
+  .pm-rail__crest .pm-brand__name { font-family: var(--pm-font-display); font-style: italic; letter-spacing: 0.01em; font-size: 21px; }
+  .pm-rail__crest .pm-brand__tag { color: var(--pm-gold-soft); letter-spacing: 0.16em; }
+  .pm-rail__crest .pm-brand__mark { border-radius: 12px; box-shadow: 0 0 0 2px rgba(247, 239, 226, 0.9), 0 0 0 3px var(--pm-brass); }
+  .pm-rail__rule { margin-top: 14px; color: var(--pm-gold-soft); }
+  .pm-rail__rule i { background: linear-gradient(90deg, transparent, rgba(232, 207, 156, 0.7)); }
+  .pm-rail__rule i:last-child { background: linear-gradient(90deg, rgba(232, 207, 156, 0.7), transparent); }
+  .pm-rail__nav { margin-top: 36px; gap: 6px; }
+  .pm-rail__item { font-family: var(--pm-font-serif); font-size: 15px; letter-spacing: 0.12em; padding: 12px 14px; border-radius: 14px; color: var(--pm-ink-secondary); }
+  .pm-rail__item svg { color: var(--pm-brass-deep); }
+  .pm-rail__item:hover { background: rgba(196, 146, 69, 0.1); }
+  .pm-rail__item.is-active { background: linear-gradient(180deg, #22625D, var(--pm-peacock)); color: #FBF4E7; box-shadow: inset 0 0 0 1px rgba(232, 207, 156, 0.55), 0 10px 22px -12px rgba(23, 63, 60, 0.7); }
+  .pm-rail__item.is-active svg { color: var(--pm-gold-soft); }
+  .pm-rail__moon { display: flex; justify-content: center; color: var(--pm-brass); opacity: 0.9; }
+  .pm-rail__note { background: rgba(253, 249, 242, 0.85); border: 1px solid var(--pm-brass-hair); box-shadow: inset 0 0 0 3px rgba(253, 249, 242, 0.85), inset 0 0 0 4px rgba(196, 146, 69, 0.18); color: var(--pm-ink-secondary); }
+}
+
+/* ---- Mobile tab bar: opaque parchment, brass hairline, jewel glow ------- */
+.pm-tabbar { background: #FBF4E7; border: 1px solid var(--pm-brass-line); box-shadow: inset 0 0 0 3px #FBF4E7, inset 0 0 0 4px rgba(196, 146, 69, 0.2), 0 18px 36px -18px rgba(74, 48, 24, 0.45); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.pm-tab { position: relative; color: var(--pm-ink-muted); }
+.pm-tab svg { color: var(--pm-brass-deep); }
+.pm-tab.is-active { color: var(--pm-peacock); }
+.pm-tab.is-active svg { color: var(--pm-peacock); filter: drop-shadow(0 0 6px rgba(29, 86, 82, 0.35)); }
+.pm-tab.is-active::before { content: ""; position: absolute; top: 2px; left: 50%; width: 46px; height: 30px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(29, 86, 82, 0.16), rgba(29, 86, 82, 0)); pointer-events: none; }
+.pm-tab.is-active::after { content: "✦"; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); font-size: 7px; color: var(--pm-brass); line-height: 1; }
+
+/* ---- Cards: ivory parchment with double gilded rule + corner stars ------- */
+.pm-card { position: relative; background: linear-gradient(180deg, #FDF9F2 0%, #FBF4E8 100%); border: 1px solid var(--pm-brass-line); border-radius: 20px; box-shadow: var(--pm-shadow-tapestry); }
+.pm-card::before { content: ""; position: absolute; inset: 5px; border: 1px dashed var(--pm-brass-hair); border-radius: 15px; pointer-events: none; }
+.pm-card::after { content: ""; position: absolute; inset: 1px; pointer-events: none; border-radius: 19px; opacity: 0.75; background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 0l1.4 4.6L12 6 7.4 7.4 6 12 4.6 7.4 0 6l4.6-1.4z' fill='%23C49245'/%3E%3C/svg%3E") 8px 8px / 8px no-repeat,
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 0l1.4 4.6L12 6 7.4 7.4 6 12 4.6 7.4 0 6l4.6-1.4z' fill='%23C49245'/%3E%3C/svg%3E") calc(100% - 8px) 8px / 8px no-repeat,
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 0l1.4 4.6L12 6 7.4 7.4 6 12 4.6 7.4 0 6l4.6-1.4z' fill='%23C49245'/%3E%3C/svg%3E") 8px calc(100% - 8px) / 8px no-repeat,
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 0l1.4 4.6L12 6 7.4 7.4 6 12 4.6 7.4 0 6l4.6-1.4z' fill='%23C49245'/%3E%3C/svg%3E") calc(100% - 8px) calc(100% - 8px) / 8px no-repeat; }
+.pm-card__title { color: var(--pm-forest); }
+
+/* ---- Buttons: peacock emerald + brass ----------------------------------- */
+.pm-btn--primary { background: linear-gradient(180deg, #27706A 0%, var(--pm-peacock) 55%, #164541 100%); color: #FBF4E7; box-shadow: inset 0 0 0 1px rgba(232, 207, 156, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 22px -10px rgba(23, 63, 60, 0.65); }
+.pm-btn--primary:hover { background: linear-gradient(180deg, #2C7A73 0%, #1F5E59 55%, #153F3C 100%); }
+.pm-btn--primary svg { color: var(--pm-gold-soft); }
+.pm-btn--hero { box-shadow: 0 0 0 3px rgba(253, 249, 242, 0.95), 0 0 0 4px var(--pm-brass-line), inset 0 0 0 1px rgba(232, 207, 156, 0.5), 0 16px 30px -14px rgba(23, 63, 60, 0.7); letter-spacing: 0.14em; }
+.pm-btn--secondary { background: rgba(253, 249, 242, 0.92); border-color: var(--pm-brass-line); color: var(--pm-peacock); }
+.pm-btn--tonal { background: var(--pm-primary-wash); color: var(--pm-peacock); box-shadow: inset 0 0 0 1px rgba(29, 86, 82, 0.14); }
+.pm-link { color: var(--pm-peacock); }
+.pm-pill--sage { background: var(--pm-primary-wash); color: var(--pm-peacock); }
+.pm-pill--cream { background: var(--pm-accent-wash); color: var(--pm-accent-hover); }
+.pm-age-pill { background: rgba(214, 154, 66, 0.14); color: #8A5A1E; border-color: rgba(196, 146, 69, 0.45); }
+.pm-segmented { background: rgba(233, 219, 196, 0.6); box-shadow: inset 0 0 0 1px var(--pm-brass-hair); }
+.pm-segmented button.is-active, .pm-segmented button[aria-selected="true"] { background: var(--pm-peacock); color: #FBF4E7; box-shadow: inset 0 0 0 1px rgba(232, 207, 156, 0.5), 0 4px 10px -6px rgba(23, 63, 60, 0.7); }
+.pm-chip.is-selected { background: var(--pm-peacock); color: #FBF4E7; border-color: var(--pm-peacock); }
+
+/* ---- Gypsy art frames (立绘) --------------------------------------------- */
+.pm-gypsy-art { position: relative; margin: 0; display: grid; justify-items: center; min-width: 0; }
+.pm-gypsy-art__frame { position: relative; display: block; width: 100%; overflow: hidden; background: #F6EEE1; }
+.pm-gypsy-art img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; mix-blend-mode: multiply; }
+.pm-gypsy-art__corner { position: absolute; z-index: 2; width: 18px; height: 18px; border: 0 solid var(--pm-brass); pointer-events: none; }
+.pm-gypsy-art__corner--tl { top: 8px; left: 8px; border-top-width: 1.5px; border-left-width: 1.5px; }
+.pm-gypsy-art__corner--tr { top: 8px; right: 8px; border-top-width: 1.5px; border-right-width: 1.5px; }
+.pm-gypsy-art__corner--bl { bottom: 8px; left: 8px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+.pm-gypsy-art__corner--br { bottom: 8px; right: 8px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+.pm-gypsy-art__crest { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 3; display: inline-grid; place-items: center; padding: 1px 8px; border-radius: 999px; background: #FBF4E7; color: var(--pm-brass); box-shadow: 0 0 0 1px var(--pm-brass-line); line-height: 0; }
+.pm-gypsy-art__crest .pm-gypsy-crest { width: 46px; height: auto; }
+.pm-gypsy-art__caption { margin-top: 10px; font-family: var(--pm-font-serif); font-size: 12px; letter-spacing: 0.14em; color: var(--pm-brass-deep); text-align: center; }
+/* Tarot arch: semicircular top, double brass rule with a dashed inner filigree. */
+.pm-gypsy-art--arch { padding-top: 9px; }
+.pm-gypsy-art--arch .pm-gypsy-art__frame { aspect-ratio: 4 / 5; border-radius: 999px 999px 14px 14px; border: 1.5px solid var(--pm-brass); box-shadow: 0 0 0 4px #FBF4E7, 0 0 0 5px var(--pm-brass-line), 0 20px 36px -20px rgba(74, 48, 24, 0.55); }
+.pm-gypsy-art--arch .pm-gypsy-art__frame::after { content: ""; position: absolute; inset: 6px; border: 1px dashed rgba(196, 146, 69, 0.6); border-radius: 999px 999px 9px 9px; pointer-events: none; z-index: 2; }
+.pm-gypsy-art--arch .pm-gypsy-art__corner--tl, .pm-gypsy-art--arch .pm-gypsy-art__corner--tr { display: none; }
+/* Wide panorama: gilded rectangle, all four brass corner brackets. */
+.pm-gypsy-art--wide { width: 100%; }
+.pm-gypsy-art--wide .pm-gypsy-art__frame { aspect-ratio: 16 / 9; border-radius: 16px; border: 1.5px solid var(--pm-brass); box-shadow: 0 0 0 4px #FBF4E7, 0 0 0 5px var(--pm-brass-line), 0 18px 34px -20px rgba(74, 48, 24, 0.5); }
+/* Bare: the painting already carries its own wreath/arch, so it simply melts into the parchment. */
+.pm-gypsy-art--bare .pm-gypsy-art__frame { background: transparent; }
+.pm-gypsy-art--bare img { -webkit-mask-image: radial-gradient(closest-side, #000 80%, transparent 100%); mask-image: radial-gradient(closest-side, #000 80%, transparent 100%); }
+.pm-gypsy-art--bare .pm-gypsy-art__corner { display: none; }
+
+/* Star-and-moon divider */
+.pm-gypsy-divider { display: flex; align-items: center; gap: 8px; color: var(--pm-brass); }
+.pm-gypsy-divider i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--pm-brass-line)); }
+.pm-gypsy-divider i:last-child { background: linear-gradient(90deg, var(--pm-brass-line), transparent); }
+.pm-gypsy-divider span { font-family: var(--pm-font-serif); font-size: 12px; letter-spacing: 0.2em; color: var(--pm-brass-deep); }
+.pm-gypsy-crest { display: block; flex-shrink: 0; }
+
+/* ---- 观察 · caravan hero banner ------------------------------------------- */
+.pm-portrait-card.pm-caravan-hero { display: grid; grid-template-columns: minmax(0, 1fr) 112px; column-gap: 14px; align-items: center; padding: 20px 18px 18px; border-radius: 24px; border: 1px solid var(--pm-brass-line);
+  background: radial-gradient(90% 120% at 100% 0%, rgba(214, 154, 66, 0.2), rgba(214, 154, 66, 0) 60%), radial-gradient(70% 90% at 0% 100%, rgba(29, 86, 82, 0.08), rgba(29, 86, 82, 0) 70%), linear-gradient(140deg, #FDF8EE, #F8EDDB);
+  box-shadow: inset 0 0 0 4px rgba(253, 248, 238, 0.9), inset 0 0 0 5px var(--pm-brass-hair), var(--pm-shadow-tapestry); overflow: hidden; }
+.pm-portrait-card.pm-caravan-hero::after { right: auto; left: -60px; top: auto; bottom: -80px; background: radial-gradient(circle, rgba(198, 106, 72, 0.14), rgba(198, 106, 72, 0) 70%); }
+.pm-caravan-hero__text { display: grid; gap: 12px; min-width: 0; position: relative; z-index: 1; }
+.pm-caravan-hero .pm-portrait-card__note { border-left: 0; border-top: 1px dashed var(--pm-brass-hair); padding: 12px 0 0; }
+.pm-caravan-hero .pm-portrait-card__note em { color: var(--pm-terracotta); border-color: rgba(198, 106, 72, 0.35); }
+.pm-caravan-hero .pm-cat-header .pm-avatar { width: 64px; height: 64px; border-radius: 50%; box-shadow: 0 0 0 4px #FBF4E7, 0 0 0 5px var(--pm-brass), 0 12px 24px -12px rgba(74, 48, 24, 0.55); }
+.pm-caravan-hero .pm-cat-header__name { font-size: 24px; color: var(--pm-forest); }
+.pm-caravan-hero__art { position: relative; z-index: 1; align-self: start; width: 100%; }
+.pm-caravan-hero__art img { object-position: 50% 42%; }
+.pm-caravan-slip { margin: 0; display: grid; gap: 4px; padding: 10px 14px 11px; border-radius: 4px 14px 14px 14px; background: linear-gradient(135deg, rgba(123, 62, 84, 0.08), rgba(214, 154, 66, 0.1)); border: 1px solid rgba(123, 62, 84, 0.18); font-family: var(--pm-font-serif); font-size: 14px; line-height: 1.7; color: var(--pm-ink); }
+.pm-caravan-slip em { font-style: normal; font-family: var(--pm-font); font-size: 10.5px; letter-spacing: 0.2em; color: var(--pm-mulberry); }
+.pm-caravan-slip em::before { content: "☾ "; color: var(--pm-brass); }
+@media (max-width: 599px) {
+  .pm-portrait-card.pm-caravan-hero { grid-template-columns: minmax(0, 1fr) 96px; row-gap: 12px; padding: 18px 16px 16px; }
+  .pm-caravan-hero__text { display: contents; }
+  .pm-caravan-hero__text > .pm-editorial-eyebrow { grid-column: 1 / -1; grid-row: 1; }
+  .pm-caravan-hero__text > .pm-cat-header { grid-column: 1; grid-row: 2; align-self: center; position: relative; z-index: 1; }
+  .pm-caravan-hero__art { grid-column: 2; grid-row: 2; }
+  .pm-caravan-hero__text > .pm-portrait-card__note, .pm-caravan-hero__text > .pm-caravan-slip { grid-column: 1 / -1; position: relative; z-index: 1; }
+  .pm-caravan-hero .pm-cat-header .pm-avatar { width: 52px; height: 52px; }
+  .pm-caravan-hero .pm-cat-header__name { font-size: 21px; }
+}
+@media (min-width: 960px) {
+  .pm-portrait-card.pm-caravan-hero { grid-template-columns: minmax(0, 1fr) 220px; column-gap: 36px; padding: 26px 32px 24px; }
+  .pm-caravan-hero__text { gap: 14px; }
+  .pm-caravan-hero .pm-cat-header .pm-avatar { width: 76px; height: 76px; }
+  .pm-caravan-hero .pm-cat-header__name { font-size: 28px; }
+  .pm-caravan-hero .pm-portrait-card__note { font-size: 15.5px; }
+  .pm-caravan-hero__text > .pm-portrait-card__note, .pm-caravan-hero__text > .pm-caravan-slip { max-width: 40em; }
+}
+
+/* ---- 观察 · capture studio ------------------------------------------------ */
+.pm-capture-card { background: radial-gradient(70% 50% at 0% 0%, rgba(214, 154, 66, 0.1), rgba(214, 154, 66, 0) 70%), linear-gradient(180deg, #FDF9F2, #FAF1E2); }
+.pm-studio-frame { background: #FAF1E2; box-shadow: inset 0 0 0 1px var(--pm-brass-line), inset 0 0 0 5px #FAF1E2, inset 0 0 0 6px var(--pm-brass-hair), 0 18px 36px -24px rgba(74, 48, 24, 0.55); }
+.pm-reticle { border-color: var(--pm-brass); width: 26px; height: 26px; }
+.pm-film-caption { color: var(--pm-brass-deep); }
+.pm-capture-companion { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px 6px 4px 0; border-top: 1px dashed var(--pm-brass-hair); margin-top: 2px; }
+.pm-capture-companion__art { width: 92px; }
+.pm-capture-companion__art .pm-gypsy-art__frame { aspect-ratio: 1; }
+.pm-capture-companion__art img { -webkit-mask-image: radial-gradient(closest-side, #000 88%, transparent 100%); mask-image: radial-gradient(closest-side, #000 88%, transparent 100%); }
+.pm-capture-companion p { margin: 0; font-family: var(--pm-font-serif); font-size: 13px; line-height: 1.75; color: var(--pm-ink-secondary); }
+.pm-capture-companion em { display: block; font-style: normal; font-family: var(--pm-font); font-size: 10.5px; letter-spacing: 0.18em; color: var(--pm-terracotta); margin-bottom: 2px; }
+
+/* ---- 观察 · status, care wisdom ------------------------------------------ */
+.pm-today.pm-today--status { position: relative; border: 1px solid var(--pm-brass-line); border-radius: 20px; background: radial-gradient(80% 70% at 100% 0%, rgba(29, 86, 82, 0.1), rgba(29, 86, 82, 0) 70%), linear-gradient(160deg, #FDF9F2, #F6ECDB); box-shadow: inset 0 0 0 4px rgba(253, 249, 242, 0.9), inset 0 0 0 5px var(--pm-brass-hair), var(--pm-shadow-tapestry); }
+.pm-today--status .pm-eyebrow { color: var(--pm-terracotta); letter-spacing: 0.18em; }
+.pm-today--status .pm-eyebrow::before { content: "☾ "; color: var(--pm-brass); }
+.pm-fact { background: rgba(253, 249, 242, 0.9); border: 1px solid var(--pm-brass-hair); border-top: 2px solid var(--pm-saffron); }
+.pm-fact:nth-child(2) { border-top-color: var(--pm-peacock); }
+.pm-fact:nth-child(3) { border-top-color: var(--pm-terracotta); }
+.pm-fact__value { color: var(--pm-forest); }
+.pm-care-tip { background: radial-gradient(70% 80% at 100% 0%, rgba(123, 62, 84, 0.1), rgba(123, 62, 84, 0) 70%), linear-gradient(150deg, #FBF1E3 0%, #EEF1E6 100%); }
+.pm-care-tip__sprig { color: var(--pm-brass); }
+.pm-care-tip .pm-editorial-eyebrow { color: var(--pm-mulberry); }
+
+/* ---- Analyzing · celestial ritual (static art; live text paints in place) */
+.pm-analyzing-card { background: radial-gradient(80% 50% at 50% 0%, rgba(214, 154, 66, 0.22), rgba(214, 154, 66, 0) 70%), radial-gradient(60% 40% at 50% 100%, rgba(29, 86, 82, 0.08), rgba(29, 86, 82, 0) 70%), #FDF9F2; }
+.pm-analyzing-art { position: relative; width: min(176px, 46vw); aspect-ratio: 1; margin: 14px auto 0; display: grid; place-items: center; }
+.pm-analyzing-art .pm-gypsy-art { width: 100%; }
+.pm-analyzing-art .pm-gypsy-art__frame { aspect-ratio: 1; }
+.pm-analyzing-art__glow { position: absolute; inset: 6%; border-radius: 50%; background: radial-gradient(circle, rgba(240, 200, 120, 0.42), rgba(240, 200, 120, 0) 70%); animation: pm-breathe 5.2s ease-in-out infinite; }
+.pm-analyzing-art__stars { position: absolute; inset: -12px; border-radius: 50%; border: 1px dashed var(--pm-brass-line); animation: pm-spin 48s linear infinite; pointer-events: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 0l1.4 4.6L12 6 7.4 7.4 6 12 4.6 7.4 0 6l4.6-1.4z' fill='%23C49245'/%3E%3C/svg%3E") 50% 0 / 12px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 0l1.4 4.6L12 6 7.4 7.4 6 12 4.6 7.4 0 6l4.6-1.4z' fill='%23C49245'/%3E%3C/svg%3E") 50% 100% / 9px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='3' fill='%23C66A48'/%3E%3C/svg%3E") 0 50% / 7px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 1a5 5 0 1 0 3.6 8.5A4 4 0 1 1 6 1z' fill='%23C49245'/%3E%3C/svg%3E") 100% 50% / 11px no-repeat; }
+.pm-analyzing-art__caption { position: absolute; left: 50%; bottom: -38px; transform: translateX(-50%); white-space: nowrap; font-family: var(--pm-font-serif); font-size: 11.5px; letter-spacing: 0.24em; color: var(--pm-brass-deep); }
+.pm-analyzing-card.has-ritual .pm-analyzing { padding-top: 50px; }
+.pm-analyzing-card.has-ritual .pm-analyzing__stage { width: min(210px, 56vw); }
+.pm-analyzing .pm-bar > span { background: linear-gradient(90deg, var(--pm-peacock), var(--pm-saffron), var(--pm-brass)); }
+.pm-analyzing__ring { background: conic-gradient(from 0deg, rgba(196, 146, 69, 0) 0deg, rgba(196, 146, 69, 0.9) 300deg, rgba(196, 146, 69, 0) 360deg); }
+.pm-analyzing__photo { box-shadow: 0 0 0 6px #FAF1E2, 0 0 0 7px var(--pm-brass-line), 0 22px 44px -18px rgba(74, 48, 24, 0.5); }
+.pm-analyzing__sprig { color: var(--pm-brass); }
+.pm-progress-step.is-done .pm-progress-step__dot { background: var(--pm-peacock); border-color: var(--pm-peacock); }
+.pm-progress-step.is-active .pm-progress-step__dot { border-color: var(--pm-brass); border-top-color: transparent; }
+.pm-progress-step.is-active { box-shadow: 0 0 0 1px var(--pm-brass-hair), 0 8px 18px -12px rgba(74, 48, 24, 0.35); }
+
+/* ---- Result · tarot case note -------------------------------------------- */
+.pm-risk-hero { border: 1px solid var(--pm-brass-line); box-shadow: inset 0 0 0 4px rgba(253, 249, 242, 0.75), inset 0 0 0 5px var(--pm-brass-hair), var(--pm-shadow-tapestry); }
+.pm-polaroid { position: relative; background: #FAF1E2; box-shadow: 0 0 0 1px var(--pm-brass-line), 0 0 0 5px #FBF4E7, 0 0 0 6px var(--pm-brass-hair), 0 22px 40px -22px rgba(74, 48, 24, 0.55); }
+.pm-polaroid::before { content: ""; position: absolute; inset: 4px; z-index: 2; pointer-events: none; background:
+  linear-gradient(var(--pm-brass), var(--pm-brass)) 0 0 / 22px 2px no-repeat, linear-gradient(var(--pm-brass), var(--pm-brass)) 0 0 / 2px 22px no-repeat,
+  linear-gradient(var(--pm-brass), var(--pm-brass)) 100% 0 / 22px 2px no-repeat, linear-gradient(var(--pm-brass), var(--pm-brass)) 100% 0 / 2px 22px no-repeat,
+  linear-gradient(var(--pm-brass), var(--pm-brass)) 0 100% / 22px 2px no-repeat, linear-gradient(var(--pm-brass), var(--pm-brass)) 0 100% / 2px 22px no-repeat,
+  linear-gradient(var(--pm-brass), var(--pm-brass)) 100% 100% / 22px 2px no-repeat, linear-gradient(var(--pm-brass), var(--pm-brass)) 100% 100% / 2px 22px no-repeat; }
+.pm-polaroid__caption span:first-child { color: var(--pm-brass-deep); }
+.pm-polaroid + .pm-hint { margin-top: 16px; }
+.pm-care-letter { display: grid; min-width: 0; filter: drop-shadow(0 16px 24px rgba(74, 48, 24, 0.12)); }
+.pm-care-letter.has-art .pm-care-letter__art .pm-gypsy-art__frame { aspect-ratio: 16 / 7; border-radius: 22px 22px 0 0; border: 1.5px solid var(--pm-brass); border-bottom: 0; box-shadow: none; }
+.pm-care-letter[data-letter-art="calm"] .pm-care-letter__art img { object-position: 50% 52%; }
+.pm-care-letter[data-letter-art="watch"] .pm-care-letter__art img { object-position: 50% 58%; }
+.pm-care-letter.has-art .pm-care-note { border-radius: 0 0 22px 22px; border: 1.5px solid var(--pm-brass); border-top: 1px solid var(--pm-brass-line); box-shadow: none; }
+.pm-care-letter.has-art .pm-care-note::before { display: none; }
+.pm-care-note { background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(196, 146, 69, 0.1) 31px 32px), linear-gradient(180deg, #FFFBF2, #FAF0DF); }
+.pm-care-note__sprig { color: var(--pm-brass); }
+.pm-care-note .pm-editorial-eyebrow { color: var(--pm-mulberry); }
+@media (min-width: 720px) and (max-width: 1099px) {
+  .pm-care-letter.has-art { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+  .pm-care-letter.has-art .pm-care-letter__art { align-self: stretch; }
+  .pm-care-letter.has-art .pm-care-letter__art .pm-gypsy-art__frame { aspect-ratio: auto; height: 100%; min-height: 240px; border-radius: 22px 0 0 22px; border: 1.5px solid var(--pm-brass); border-right: 0; }
+  .pm-care-letter.has-art .pm-care-note { border-radius: 0 22px 22px 0; border-top: 1.5px solid var(--pm-brass); border-left: 1px solid var(--pm-brass-line); }
+}
+/* FGS units as mini tarot archive cards: brass top corners + diamond pips. */
+.pm-fgs-card { background: linear-gradient(180deg, #FDF9F2, #F9F0E1); border: 1px solid var(--pm-brass-line); border-radius: 16px 16px 12px 12px; box-shadow: inset 0 0 0 3px rgba(253, 249, 242, 0.9), inset 0 0 0 4px rgba(196, 146, 69, 0.16), 0 10px 22px -16px rgba(74, 48, 24, 0.45); }
+.pm-fgs-card::after { content: ""; position: absolute; inset: 7px; pointer-events: none; background:
+  linear-gradient(var(--pm-brass), var(--pm-brass)) 0 0 / 16px 1.5px no-repeat, linear-gradient(var(--pm-brass), var(--pm-brass)) 0 0 / 1.5px 16px no-repeat,
+  linear-gradient(var(--pm-brass), var(--pm-brass)) 100% 100% / 16px 1.5px no-repeat, linear-gradient(var(--pm-brass), var(--pm-brass)) 100% 100% / 1.5px 16px no-repeat; }
+.pm-fgs-card__ribbon { top: 14px; right: 16px; }
+.pm-fgs-card__icon { background: #FAF1E2; box-shadow: 0 0 0 1px var(--pm-brass-line), 0 0 0 3px #FDF9F2, 0 0 0 4px var(--pm-brass-hair); }
+.pm-score-dots i { width: 9px; height: 9px; margin: 0 1px; transform: rotate(45deg); border-radius: 2px; }
+.pm-fgs-card__evidence { background: rgba(196, 146, 69, 0.06); border-color: var(--pm-brass-hair); }
+.pm-fgs-card__evidence-tag { color: var(--pm-terracotta); }
+
+/* ---- 记录 · moon-phase journal ------------------------------------------- */
+.pm-journal-banner { position: relative; display: grid; gap: 16px; padding: 16px; border-radius: 24px; border: 1px solid var(--pm-brass-line); background: radial-gradient(80% 80% at 100% 100%, rgba(29, 86, 82, 0.08), rgba(29, 86, 82, 0) 70%), linear-gradient(150deg, #FDF8EE, #F7ECDA); box-shadow: inset 0 0 0 4px rgba(253, 248, 238, 0.9), inset 0 0 0 5px var(--pm-brass-hair), var(--pm-shadow-tapestry); }
+.pm-journal-banner .pm-gypsy-art--wide .pm-gypsy-art__frame { aspect-ratio: 16 / 8; }
+.pm-journal-banner__body { display: grid; gap: 10px; align-content: center; min-width: 0; }
+.pm-journal-banner__line { margin: 0; font-family: var(--pm-font-serif); font-size: 15px; line-height: 1.8; color: var(--pm-ink-secondary); }
+.pm-journal-banner .pm-editorial-eyebrow { color: var(--pm-mulberry); }
+@media (min-width: 720px) {
+  .pm-journal-banner { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 26px; padding: 20px 24px 20px 20px; }
+  .pm-journal-banner .pm-gypsy-art--wide .pm-gypsy-art__frame { aspect-ratio: 16 / 9; }
+  .pm-journal-banner__line { font-size: 16px; }
+}
+.pm-insight { background: rgba(253, 249, 242, 0.92); border: 1px solid var(--pm-brass-hair); border-top: 2px solid var(--pm-brass); }
+.pm-insight:nth-child(2) { border-top-color: var(--pm-mulberry); }
+.pm-insight:nth-child(3) { border-top-color: var(--pm-peacock); }
+.pm-records-trend { background: radial-gradient(70% 50% at 100% 0%, rgba(214, 154, 66, 0.12), transparent 70%), radial-gradient(60% 50% at 0% 100%, rgba(29, 86, 82, 0.06), transparent 70%), linear-gradient(180deg, #FDF9F2, #FBF4E8); }
+.pm-baseline-progress { background: linear-gradient(150deg, #FBF1E1, #F4EADB); border: 1px solid var(--pm-brass-line); }
+.pm-baseline-dots i { border: 1.5px dashed rgba(196, 146, 69, 0.45); background: #FDF9F2; color: rgba(196, 146, 69, 0.5); }
+.pm-baseline-dots i.is-on { background: radial-gradient(circle at 35% 35%, #E0AE5C, var(--pm-saffron) 55%, var(--pm-terracotta)); color: #FFF6E6; box-shadow: 0 0 0 2px #FDF9F2, 0 0 0 3px var(--pm-brass); }
+.pm-diary .pm-history-day { color: var(--pm-forest); }
+.pm-diary .pm-history-day::before { content: "☾"; color: var(--pm-brass); font-size: 14px; }
+.pm-diary .pm-history-day::after { background: linear-gradient(90deg, var(--pm-brass-line), transparent); }
+.pm-history-item { border: 1px solid var(--pm-brass-hair); border-left: 3px solid var(--pm-brass); background: linear-gradient(90deg, #FBF2E2, #FDF9F2 30%); }
+.pm-history-item__thumb .pm-avatar { border-radius: 50%; box-shadow: 0 0 0 3px #FAF1E2, 0 0 0 4px var(--pm-brass-line); }
+
+/* ---- 我的 · Moroccan balcony gallery -------------------------------------- */
+.pm-gallery-banner { margin-bottom: 20px; }
+.pm-gallery-banner .pm-gypsy-art__frame { aspect-ratio: 16 / 8; }
+.pm-gallery-banner img { object-position: 50% 62%; }
+@media (min-width: 960px) { .pm-gallery-banner .pm-gypsy-art__frame { aspect-ratio: 21 / 8; } }
+.pm-gallery-card { border: 1px solid var(--pm-brass-line); border-radius: 22px 22px 16px 16px; background: radial-gradient(70% 60% at 0% 0%, rgba(214, 154, 66, 0.14), rgba(214, 154, 66, 0) 70%), linear-gradient(160deg, #FDF8EE, #F6EAD6); box-shadow: inset 0 0 0 4px rgba(253, 248, 238, 0.9), inset 0 0 0 5px var(--pm-brass-hair), var(--pm-shadow-tapestry); }
+.pm-gallery-card.is-current { border-color: var(--pm-brass); box-shadow: inset 0 0 0 4px rgba(253, 248, 238, 0.9), inset 0 0 0 5px var(--pm-brass-line), 0 0 0 3px rgba(29, 86, 82, 0.12), var(--pm-shadow-tapestry); }
+.pm-gallery-card__frame { border-radius: 50%; padding: 5px; background: #FAF1E2; box-shadow: 0 0 0 1.5px var(--pm-brass), 0 0 0 5px #FDF8EE, 0 0 0 6px var(--pm-brass-hair), 0 12px 24px -14px rgba(74, 48, 24, 0.5); }
+.pm-gallery-card__frame .pm-avatar { border-radius: 50%; }
+.pm-gallery-card__name { color: var(--pm-forest); }
+.pm-gallery-card__actions { border-top: 1px dashed var(--pm-brass-hair); }
+.pm-stage-tag { background: rgba(123, 62, 84, 0.1); color: var(--pm-mulberry); }
+.pm-stage-tag[data-tone="amber"], .pm-stage-tag[data-tone="sun"], .pm-stage-tag[data-tone="peach"] { background: rgba(214, 154, 66, 0.16); color: #8A5A1E; }
+.pm-account__avatar { background: var(--pm-peacock); color: var(--pm-gold-soft); box-shadow: 0 0 0 3px #FDF9F2, 0 0 0 4px var(--pm-brass); }
+.pm-big-num { color: var(--pm-terracotta); }
+.pm-disclaimer { background: rgba(253, 249, 242, 0.85); border: 1px solid var(--pm-brass-hair); }
+
+/* ---- Onboarding · tarot arch + astrology keepsake ------------------------ */
+.pm-onboard-wrap--gypsy { max-width: 1000px; display: grid; gap: 18px; }
+.pm-onboard-art { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 16px; align-items: center; padding: 0 4px; }
+.pm-onboard-art__line { margin: 0; font-family: var(--pm-font-serif); font-size: 14.5px; line-height: 1.8; color: var(--pm-ink-secondary); }
+.pm-onboard-art__line em { display: block; font-style: normal; font-family: var(--pm-font); font-size: 10.5px; letter-spacing: 0.2em; color: var(--pm-terracotta); margin-bottom: 4px; }
+.pm-onboard-art__line em::before { content: "✦ "; color: var(--pm-brass); }
+@media (min-width: 960px) {
+  .pm-onboard-wrap--gypsy { grid-template-columns: 280px minmax(0, 1fr); gap: 32px; align-items: start; }
+  .pm-onboard-art { grid-template-columns: 1fr; position: sticky; top: 96px; gap: 18px; padding: 0 8px; }
+  .pm-onboard-art__line { text-align: center; font-size: 15px; }
+}
+.pm-cat-form { background: radial-gradient(60% 40% at 100% 0%, rgba(214, 154, 66, 0.1), rgba(214, 154, 66, 0) 70%), linear-gradient(180deg, #FDF8EE, #FDF9F2); }
+.pm-cat-form__hero { background: radial-gradient(80% 120% at 100% 0%, rgba(123, 62, 84, 0.1), rgba(123, 62, 84, 0) 60%), linear-gradient(135deg, #F9EEDC, #EEF0E4); border: 1px solid var(--pm-brass-line); box-shadow: inset 0 0 0 3px rgba(253, 248, 238, 0.8), inset 0 0 0 4px var(--pm-brass-hair); }
+.pm-cat-form__hero::after { content: "☾ CARAVAN ADOPTION CARD ✦"; color: var(--pm-brass-deep); }
+.pm-cat-form__avatar .pm-avatar { border-radius: 50%; box-shadow: 0 0 0 5px #FAF1E2, 0 0 0 6px var(--pm-brass), 0 16px 30px -16px rgba(74, 48, 24, 0.5); }
+.pm-cat-form__name { color: var(--pm-forest); }
+/* 人类年龄小惊喜 as a bohemian astrology keepsake: brass medallion + crescent flourish. */
+.pm-age-card { border: 1px solid var(--pm-brass-line); background: radial-gradient(70% 90% at 100% 100%, rgba(123, 62, 84, 0.1), rgba(123, 62, 84, 0) 70%), linear-gradient(150deg, #FFF8EA, #F6EAD4); box-shadow: inset 0 0 0 4px rgba(255, 248, 234, 0.85), inset 0 0 0 5px var(--pm-brass-hair); }
+.pm-age-card::after { right: 10px; bottom: 8px; width: 46px; height: 46px; border: 0; border-radius: 0; opacity: 0.55; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' viewBox='0 0 46 46'%3E%3Cpath d='M24 6a17 17 0 1 0 12.4 28.6A14 14 0 1 1 24 6z' fill='none' stroke='%23C49245' stroke-width='1.4'/%3E%3Cpath d='M36 9l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z' fill='%23C49245'/%3E%3Ccircle cx='41' cy='22' r='1.3' fill='%23C66A48'/%3E%3C/svg%3E") no-repeat center / contain; }
+.pm-age-card__badge { background: radial-gradient(circle at 35% 30%, #FFF6E2, #F1DDB4); color: var(--pm-mulberry); box-shadow: 0 0 0 1.5px var(--pm-brass), 0 0 0 4px #FFF8EA, 0 0 0 5px var(--pm-brass-hair); }
+.pm-age-card__eyebrow { color: var(--pm-mulberry); letter-spacing: 0.14em; }
+.pm-age-card__headline em { color: var(--pm-terracotta); }
+.pm-age-card__pill { background: rgba(29, 86, 82, 0.1); color: var(--pm-peacock); }
+
+/* ---- Empty states ------------------------------------------------------- */
+.pm-empty h3 { font-family: var(--pm-font-serif); color: var(--pm-forest); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pm-analyzing-art__stars, .pm-analyzing-art__glow { animation: none; }
+}
