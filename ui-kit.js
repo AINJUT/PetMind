@@ -105,6 +105,20 @@
     whisker: { 0: "胡须自然松弛，呈弧形向两侧垂落。", 1: "胡须轻度伸直，略向前倾。", 2: "胡须明显僵直，向前方聚拢。" },
     head: { 0: "头部自然抬起，位置高于肩线。", 1: "头部轻度低垂，与肩线大致平齐。", 2: "头部明显低垂，位置低于肩线或向下收拢。" }
   };
+  /* Plain everyday wording of the same cue, so owners recognise it on the sofa, not only in a chart. */
+  var FGS_EVERYDAY = {
+    ear: { 0: "耳朵像两片竖起的小帆，安静地朝向前方。", 1: "耳朵稍稍向两侧打开，像在分神听远处的声音。", 2: "耳朵向两侧压低、贴平，整个人都在用力。" },
+    orbital: { 0: "眼睛圆润放松，眼周没有用力。", 1: "眼睛半眯着，像午后有些犯困。", 2: "眼睛眯成一道细缝，眼周明显绷着劲。" },
+    muzzle: { 0: "口鼻圆润柔软，嘴角自然放松。", 1: "口鼻轮廓变得略平，像轻轻抿着嘴。", 2: "口鼻被拉长绷紧，脸颊显得僵硬。" },
+    whisker: { 0: "胡须柔软地向两侧弯垂。", 1: "胡须稍稍变直，微微向前探。", 2: "胡须僵直地朝前方聚拢。" },
+    head: { 0: "头抬得比肩膀高，姿态舒展。", 1: "头和肩膀差不多齐平，有些提不起精神。", 2: "头垂到肩线以下，身体向内收拢。" }
+  };
+  var FGS_RIBBON = { 0: "放松", 1: "轻微", 2: "明显", unable: "未拍清" };
+  function fgsEveryday(key, score) {
+    var s = normalizeScore(score);
+    if (s === "unable") return "这个部位这次没有拍清楚，本项先留白。";
+    return (FGS_EVERYDAY[key] || FGS_EVERYDAY.ear)[s];
+  }
   var FGS_UNABLE_TEXT = "该部位未能清晰入镜，本项不计分，缺失不按 0 分处理。";
   var GENERIC_EVIDENCE = /^(演示数据|该区域未发现明显异常的面部观察特征。?|该区域观察到(轻度|明显)?变化[^。]*。?|无|暂无)$/;
   /** Score-specific anatomical description, used when the provider evidence is generic or absent. */
@@ -119,11 +133,31 @@
   }
 
   var ANALYSIS_STEPS = [
-    { key: "quality", label: "照片质量检测" },
-    { key: "face", label: "猫脸定位" },
-    { key: "landmarks", label: "48 点面部关键点" },
-    { key: "fgs", label: "FGS 五项评估" }
+    { key: "quality", label: "照片质检", story: "先替{name}看看这张照片：光线柔不柔、焦点稳不稳、小脸是不是正对着你。" },
+    { key: "face", label: "猫脸定位", story: "在画面里轻轻找到{name}的小脸，从额头的绒毛一直框到圆圆的下巴。" },
+    { key: "landmarks", label: "48 点五官描绘", story: "沿着耳尖、眼角、鼻梁和胡须垫，一笔一笔描下 48 个小小的五官坐标。" },
+    { key: "fgs", label: "疼痛细微线索分析", story: "对照耳朵、眼眶、口鼻、胡须与头部姿态的细微变化，为{name}写下今天的照护小记。" }
   ];
+  var ANALYSIS_DONE_STORY = "{name}的今日小记已经写好，马上为你翻开这一页。";
+  function stepStory(step, name) {
+    var who = String(name == null ? "" : name).trim() || "猫咪";
+    var s = step >= ANALYSIS_STEPS.length ? ANALYSIS_DONE_STORY : ANALYSIS_STEPS[clamp(step, 0, ANALYSIS_STEPS.length - 1)].story;
+    return s.replace(/\{name\}/g, who);
+  }
+  /**
+   * Pure in-place progress model for the analyzing card, shared by the first render and
+   * the live poll updates so both always agree. frac (0..1) creeps the bar inside a step.
+   */
+  function analyzingProgress(step, frac, name) {
+    var total = ANALYSIS_STEPS.length;
+    var s = clamp(step == null ? 0 : Math.floor(step), 0, total);
+    var f = s >= total ? 0 : clamp(Number(frac) || 0, 0, 0.92);
+    return {
+      step: s, done: s >= total, pct: Math.round((s + f) / total * 100), story: stepStory(s, name),
+      stage: s >= total ? "已完成 · 正在翻开结果" : "第 " + (s + 1) + " / " + total + " 步 · " + ANALYSIS_STEPS[s].label,
+      steps: ANALYSIS_STEPS.map(function (it, i) { return { label: it.label, state: i < s ? "is-done" : i === s ? "is-active" : "", meta: i < s ? "完成" : i === s ? "进行中" : "" }; })
+    };
+  }
 
   /* ------------------------------------------------------------------ icons */
   var ICONS = {
@@ -367,11 +401,11 @@
       return '<span class="' + (m.order > 0 && i < m.order ? "is-on" : "") + '"></span>';
     }).join("") + "<span" + (m.key === "unable" ? ' class="is-on"' : "") + "></span>";
     return '<section class="pm-risk-hero" data-risk="' + m.key + '" aria-label="当前疼痛风险">' +
-      '<div class="pm-risk-hero__top"><div class="pm-grow">' +
+      '<span class="pm-risk-hero__wash" aria-hidden="true"></span><div class="pm-risk-hero__top"><div class="pm-grow">' +
       '<div class="pm-risk-hero__label">' + escapeHtml(opts.catName ? opts.catName + " · 当前疼痛风险" : "当前疼痛风险") + "</div>" +
       '<div class="pm-risk-hero__level"><span class="pm-risk-hero__glyph" aria-hidden="true"></span>' + escapeHtml(m.short) + "</div>" +
       '<p class="pm-risk-hero__text">' + escapeHtml(opts.text || m.text) + "</p></div>" +
-      (opts.photo ? '<div class="pm-risk-hero__thumb">' + opts.photo + "</div>" : "") + "</div>" +
+      (opts.photo ? '<div class="pm-risk-hero__thumb">' + opts.photo + "</div>" : opts.confidence != null ? '<div class="pm-risk-hero__ring">' + confidenceRing(opts.confidence, { color: RISK_COLOR[m.key] }) + "<span>AI 可信度</span></div>" : "") + "</div>" +
       '<div class="pm-risk-scale" aria-hidden="true">' + scale + "</div>" +
       '<div class="pm-risk-hero__meta">' +
       (opts.confidence != null ? "<span>AI 可信度 <b>" + Math.round(opts.confidence) + "%</b></span>" : "") +
@@ -406,11 +440,13 @@
     item = item || {};
     var unit = FGS_UNITS.filter(function (u) { return u.key === item.key; })[0] || FGS_UNITS[0];
     var s = normalizeScore(item.score);
-    return '<article class="pm-fgs-card" data-score="' + s + '">' +
+    return '<article class="pm-fgs-card" data-score="' + s + '" data-unit="' + unit.key + '">' +
+      '<span class="pm-fgs-card__ribbon">' + escapeHtml(FGS_RIBBON[s]) + "</span>" +
       '<div class="pm-fgs-card__icon">' + fgsIcon(unit.key) + "</div>" +
       "<div><div class=\"pm-fgs-card__head\"><h4 class=\"pm-fgs-card__name\">" + escapeHtml(item.label || unit.label) + '</h4><span class="pm-fgs-card__en">' + escapeHtml(unit.en) + "</span></div>" +
       '<div class="pm-fgs-card__state">' + scoreDots(s) + "<span>" + escapeHtml(FGS_STATE_TEXT[s]) + "</span></div></div>" +
-      '<p class="pm-fgs-card__evidence">' + escapeHtml(isGenericEvidence(item.evidence) ? fgsAnatomy(unit.key, s) : item.evidence) + "</p>" +
+      '<p class="pm-fgs-card__daily">' + escapeHtml(fgsEveryday(unit.key, s)) + "</p>" +
+      '<p class="pm-fgs-card__evidence"><span class="pm-fgs-card__evidence-tag">几何观察</span>' + escapeHtml(isGenericEvidence(item.evidence) ? fgsAnatomy(unit.key, s) : item.evidence) + "</p>" +
       "</article>";
   }
 
@@ -483,9 +519,9 @@
     return s >= 80 ? "pass" : s >= 60 ? "caution" : "reject";
   }
   var TIER = {
-    pass: { color: "var(--pm-q-pass)", verdict: "照片质量良好", desc: "清晰、正面、五官完整，可直接进入 AI 分析。", notice: "sage", risk: "low" },
-    caution: { color: "var(--pm-q-caution)", verdict: "可以分析，但可信度可能下降", desc: "部分拍摄条件不够理想，分析结果的可信度可能降低。建议重新拍摄以获得更可靠的结果。", notice: "amber", risk: "medium" },
-    reject: { color: "var(--pm-q-reject)", verdict: "当前照片不足以进行可靠分析", desc: "请重新拍摄清晰、正面、光线充足的猫脸照片。", notice: "slate", risk: "unable" }
+    pass: { color: "var(--pm-q-pass)", verdict: "照片质量良好", desc: "{name}的小脸清晰、端正，五官都在画面里，可以直接开始分析。", notice: "sage", risk: "low" },
+    caution: { color: "var(--pm-q-caution)", verdict: "可以分析，但可信度可能下降", desc: "这张照片能看清{name}，只是有一两处拍摄条件不够理想，结果的可信度会低一些。想更稳妥，可以等它放松时再拍一张。", notice: "amber", risk: "medium" },
+    reject: { color: "var(--pm-q-reject)", verdict: "当前照片不足以进行可靠分析", desc: "这一张还看不清{name}的小脸。换到柔和的光线里，等它正对你时再拍一张就好。", notice: "slate", risk: "unable" }
   };
 
   function qualityGauge(score, opts) {
@@ -549,7 +585,7 @@
     return '<section class="pm-quality" data-tier="' + tierKey + '">' +
       '<div class="pm-quality__top">' + qualityGauge(opts.score) +
       riskBadge(tier.risk, { text: tierKey === "pass" ? "通过 · 直接分析" : tierKey === "caution" ? "谨慎 · 允许分析" : "无法判断 · 需重拍" }) +
-      '<h2 class="pm-quality__verdict">' + escapeHtml(tier.verdict) + '</h2><p class="pm-quality__desc">' + escapeHtml(tier.desc) + "</p></div>" +
+      '<h2 class="pm-quality__verdict">' + escapeHtml(tier.verdict) + '</h2><p class="pm-quality__desc">' + escapeHtml(tier.desc.replace(/\{name\}/g, String(opts.name == null ? "" : opts.name).trim() || "猫咪")) + "</p></div>" +
       '<div class="pm-quality-grid">' + grid + "</div>" + guidance + "</section>";
   }
 
@@ -557,27 +593,115 @@
   /** opts: { step: 0..4 (index of active step; 4 = all done), coat, photo, seconds } */
   function analyzingState(opts) {
     opts = opts || {};
-    var step = clamp(opts.step == null ? 1 : opts.step, 0, ANALYSIS_STEPS.length);
-    var showPoints = step >= 2;
-    var points = showPoints ? '<g class="pm-analyzing__points">' + CAT_LANDMARKS.map(function (p, i) {
+    var model = analyzingProgress(opts.step == null ? 1 : opts.step, opts.frac, opts.name);
+    // The illustrated portrait always carries its 48 points; CSS reveals them from step 2 on,
+    // so a live step change never has to rebuild the portrait (no flicker).
+    var points = '<g class="pm-analyzing__points">' + CAT_LANDMARKS.map(function (p, i) {
       return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.6" style="animation-delay:' + (i * 28) + 'ms"/>';
-    }).join("") + "</g>" : "";
+    }).join("") + "</g>";
     var photo = opts.photo || catPortrait({ coat: opts.coat || "ginger", crop: "face", extra: points });
-    var steps = ANALYSIS_STEPS.map(function (s, i) {
-      var cls = i < step ? "is-done" : i === step ? "is-active" : "";
-      var dot = i < step ? icon("check") : i === step ? "" : String(i + 1);
-      var meta = i < step ? "完成" : i === step ? "进行中" : "";
-      return '<li class="pm-progress-step ' + cls + '"><span class="pm-progress-step__dot">' + dot + "</span>" + escapeHtml(s.label) +
-        '<span class="pm-progress-step__meta">' + meta + "</span></li>";
+    var steps = model.steps.map(function (s, i) {
+      return '<li class="pm-progress-step ' + s.state + '" data-analyzing-step="' + i + '"><span class="pm-progress-step__dot"><span class="pm-progress-step__check">' + icon("check") + '</span><span class="pm-progress-step__num">' + (i + 1) + "</span></span>" +
+        '<span class="pm-progress-step__label">' + escapeHtml(s.label) + '</span><span class="pm-progress-step__meta" data-analyzing-meta>' + s.meta + "</span></li>";
     }).join("");
-    var pct = Math.round(step / ANALYSIS_STEPS.length * 100);
-    return '<section class="pm-analyzing" aria-busy="' + (step < ANALYSIS_STEPS.length) + '">' +
-      '<div class="pm-analyzing__stage"><span class="pm-analyzing__halo"></span><span class="pm-analyzing__halo2"></span><span class="pm-analyzing__ring"></span>' +
-      '<div class="pm-analyzing__photo">' + photo + '<span class="pm-analyzing__beam"></span></div></div>' +
-      '<div class="pm-stack pm-stack--sm"><h2 class="pm-analyzing__title">' + escapeHtml(opts.title || "正在温柔地观察它的表情…") + "</h2>" +
-      '<p class="pm-analyzing__sub">' + escapeHtml(opts.subtitle || "通常需要 5–15 秒，请保持页面开启") + "</p></div>" +
-      '<div class="pm-bar" style="width:100%;max-width:380px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div>' +
-      '<ol class="pm-progress-steps">' + steps + "</ol></section>";
+    return '<section class="pm-analyzing" data-analyzing data-step="' + model.step + '" aria-busy="' + !model.done + '">' +
+      '<div class="pm-analyzing__stage"><span class="pm-analyzing__aura" aria-hidden="true"></span><span class="pm-analyzing__halo"></span><span class="pm-analyzing__halo2"></span><span class="pm-analyzing__ring"></span>' +
+      '<div class="pm-analyzing__photo">' + photo + '<span class="pm-analyzing__beam"></span></div>' + botanicalSprig({ className: "pm-analyzing__sprig" }) + "</div>" +
+      '<div class="pm-stack pm-stack--sm pm-analyzing__copy"><span class="pm-editorial-eyebrow">FGS STUDIO NOTES · LIVE</span><h2 class="pm-analyzing__title">' + escapeHtml(opts.title || "正在温柔地观察它的表情…") + "</h2>" +
+      '<p class="pm-analyzing__sub" data-analyzing-story aria-live="polite">' + escapeHtml(model.story) + "</p></div>" +
+      '<div class="pm-analyzing__meter"><div class="pm-row pm-row--between pm-analyzing__meter-head"><span data-analyzing-stage>' + escapeHtml(model.stage) + '</span><span class="pm-num" data-analyzing-pct>' + model.pct + "%</span></div>" +
+      '<div class="pm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + model.pct + '" data-analyzing-bar><span style="width:' + model.pct + '%"></span></div></div>' +
+      '<ol class="pm-progress-steps">' + steps + "</ol>" +
+      (opts.subtitle ? '<p class="pm-analyzing__foot">' + escapeHtml(opts.subtitle) + "</p>" : "") + "</section>";
+  }
+
+  /* --------------------------------------------- editorial art pieces */
+  /** Delicate botanical sprig line drawing (decorative). opts: { className, size } */
+  function botanicalSprig(opts) {
+    opts = opts || {};
+    return '<svg class="pm-sprig ' + escapeHtml(opts.className || "") + '" width="' + (opts.size || 64) + '" height="' + (opts.size || 64) + '" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">' +
+      '<path d="M14 56C22 42 30 30 46 10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>' +
+      '<path d="M22 44c-7-1-11-6-11-12 6 1 10 5 11 12z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1"/>' +
+      '<path d="M27 36c1-7 6-11 12-11-1 6-5 10-12 11z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1"/>' +
+      '<path d="M31 30c-6-3-8-9-6-14 5 3 7 8 6 14z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1"/>' +
+      '<path d="M38 21c3-6 8-8 13-6-3 5-8 7-13 6z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1"/>' +
+      '<circle cx="46.5" cy="9.5" r="2.2" fill="var(--pm-gold, #C8A26A)"/><circle cx="17" cy="51" r="1.4" fill="currentColor" opacity=".5"/></svg>';
+  }
+
+  var WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+  /** "12月11日 · 星期五 · 温柔守护日记" */
+  function seasonStamp(now) {
+    now = now || new Date();
+    return (now.getMonth() + 1) + "月" + now.getDate() + "日 · " + WEEKDAYS[now.getDay()] + " · 温柔守护日记";
+  }
+
+  /** Rotating, loving daily care inspirations (picked by day of year). */
+  var CARE_TIPS = [
+    { title: "补水小心机", text: "把水碗放在离食盆远一点、安静的角落，多放一两个，猫咪会更愿意慢慢喝水。", icon: "drop" },
+    { title: "阳光午睡", text: "留一块有阳光的软垫给它。舒服的猫咪会把爪子收在身下，眼睛眯成一条安心的缝。", icon: "sun" },
+    { title: "耳朵的小语言", text: "放松时双耳自然朝前；如果耳朵经常向两侧压平，记下时间和场景，会是很有用的线索。", icon: "ear" },
+    { title: "胡须的温度", text: "胡须柔软地向两侧垂落，通常是它心情不错。胡须紧绷前聚时，给它一点安静的空间。", icon: "leaf" },
+    { title: "慢慢眨眼", text: "隔着一点距离对它慢慢眨眼，在猫咪的语言里，这表示“我很放松”。它回眨的时候，就是在回应你。", icon: "eye" },
+    { title: "饭碗旁的观察", text: "食欲是最诚实的晴雨表。连续两天吃得比平时少，比任何一张照片都值得你打电话问问兽医。", icon: "heart" },
+    { title: "梳毛时光", text: "每天几分钟的梳毛，是摸摸它身体有没有不舒服的地方的好机会，也是最温柔的陪伴。", icon: "sparkle" }
+  ];
+  function careTip(dayIndex) {
+    var d = Number(dayIndex);
+    if (!isFinite(d)) { var now = new Date(); d = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000); }
+    return CARE_TIPS[((Math.floor(d) % CARE_TIPS.length) + CARE_TIPS.length) % CARE_TIPS.length];
+  }
+  var DAILY_NOTES = [
+    "猫咪不会说话，但它的耳朵和眼神会悄悄告诉你很多。",
+    "最好的观察，是在它最放松的时候，安静地看一眼。",
+    "每一张正脸照，都是它今天留给你的一行字。",
+    "连续的温柔记录，比任何一次单独的结果都更懂它。",
+    "它慢慢眨眼的时候，就是在说：我很安心。"
+  ];
+  function dailyNote(dayIndex) {
+    var d = Number(dayIndex);
+    if (!isFinite(d)) d = new Date().getDate();
+    return DAILY_NOTES[((Math.floor(d) % DAILY_NOTES.length) + DAILY_NOTES.length) % DAILY_NOTES.length];
+  }
+
+  var REGION_WORDS = { ear: "耳朵", orbital: "眼眶", muzzle: "口鼻", whisker: "胡须", head: "头部姿态" };
+  /**
+   * Letter-styled care note to the guardian, tailored to the risk level, the cat's name,
+   * its life stage and the facial regions that actually carried signals. Never diagnostic.
+   * opts: { level, name, stage (LIFE_STAGES entry or title), regions: ["ear", ...], needsVet }
+   */
+  function careNote(opts) {
+    opts = opts || {};
+    var level = normalizeRisk(opts.level);
+    var who = String(opts.name == null ? "" : opts.name).trim() || "小家伙";
+    var stageTitle = opts.stage && opts.stage.title ? opts.stage.title : String(opts.stage || "");
+    var regions = (opts.regions || []).map(function (k) { return REGION_WORDS[k] || k; }).filter(Boolean);
+    var regionText = regions.length ? regions.slice(0, 3).join("、") : "";
+    var stageLine = stageTitle ? "正处在" + stageTitle + "的" + who : who;
+    var body;
+    if (level === "low") {
+      body = [stageLine + "今天的小脸看起来很松弛：耳朵、眼睛和胡须都在它舒服的位置上。",
+        regionText ? "只有" + regionText + "有轻微的变化，记下来就好，不必紧张。" : "这是安心的一页，值得记下来。",
+        "继续在相近的光线里为它拍几张，慢慢就能拼出属于" + who + "自己的“平常模样”。"];
+    } else if (level === "medium") {
+      body = ["今天的" + who + "，" + (regionText ? regionText + "透露出一些细微的紧绷" : "脸上有一些细微的紧绷") + "。",
+        "这不一定意味着不舒服，可能只是光线、角度或一时的情绪。今晚留意一下它的食欲、喝水、上厕所和愿不愿意跳高。",
+        "明天同一时间再为它拍一张，连续对照会比单次结果更有参考价值。"];
+    } else if (level === "high") {
+      body = [who + "今天的面部信号比较明显" + (regionText ? "，尤其是" + regionText : "") + "。请先别慌，这是一份提醒，不是诊断。",
+        "如果它同时出现食欲下降、躲起来、活动变少或排泄异常，建议尽快联系兽医，带上这页记录和照片会很有帮助。",
+        "接下来几天，给它一个安静温暖的角落，也请记得照顾好你自己。"];
+    } else {
+      body = ["这一次，我们没能看清" + who + "的小脸，所以不想替它乱下结论。",
+        "等它放松地趴着、正对你的时候，在柔和的自然光下再拍一张：双耳、双眼和口鼻都入镜就好。",
+        "看不清不是坏消息，只是这一页先留白。"];
+    }
+    if (opts.needsVet && level !== "high") body.splice(1, 0, "本次参考分已达到联系兽医的参考阈值，建议结合它的整体状态咨询兽医。");
+    return '<aside class="pm-care-note" data-risk="' + level + '" aria-label="给铲屎官的照护便签">' +
+      '<div class="pm-care-note__head"><span class="pm-editorial-eyebrow">CARE LETTER · 照护便签</span>' + botanicalSprig({ className: "pm-care-note__sprig", size: 40 }) + "</div>" +
+      '<h3 class="pm-care-note__title">给铲屎官的照护便签</h3>' +
+      '<p class="pm-care-note__salute">亲爱的铲屎官：</p>' +
+      body.map(function (t) { return "<p>" + escapeHtml(t) + "</p>"; }).join("") +
+      '<p class="pm-care-note__sign">PetMind 观察手记 · 仅供日常观察参考，不是诊断</p></aside>';
   }
 
   /* ------------------------------------------- trend chart (§22–23) */
@@ -727,7 +851,7 @@
     opts = opts || {};
     var target = opts.target || 10, count = clamp(opts.count || 0, 0, target);
     var dots = "";
-    for (var i = 0; i < target; i++) dots += '<i class="' + (i < count ? "is-on" : "") + '"></i>';
+    for (var i = 0; i < target; i++) dots += '<i class="' + (i < count ? "is-on" : "") + '">' + pawIcon({ size: 14 }) + "</i>";
     return '<section class="pm-baseline-progress" aria-label="个体基线收集进度">' +
       '<div class="pm-row pm-row--between"><span class="pm-eyebrow" style="color:var(--pm-accent-hover)">正在建立个体基线</span><span class="pm-pill pm-pill--cream">' + icon("leaf") + "个性化参考</span></div>" +
       '<div class="pm-baseline-progress__count">' + count + "<small> / " + target + " 次</small></div>" +
@@ -999,7 +1123,7 @@
     opts = opts || {};
     var s = opts.score == null || isNaN(Number(opts.score)) ? "—" : Math.round(Number(opts.score));
     return '<div class="pm-quality-pass" role="status">' + '<span class="pm-quality-pass__icon">' + icon("check", { size: 18 }) + "</span>" +
-      '<span class="pm-grow"><strong>照片质量通过</strong><span>8 项检查均合格，可以直接开始 AI 分析。</span></span>' +
+      '<span class="pm-grow"><strong>照片质量通过</strong><span>' + escapeHtml((String(opts.name == null ? "" : opts.name).trim() || "猫咪") + "的小脸清晰端正，光线、角度和五官 8 项检查都合格，可以开始分析了。") + "</span></span>" +
       '<span class="pm-quality-pass__score pm-num">' + s + "<em>/100</em></span></div>";
   }
 
@@ -1018,7 +1142,8 @@
     scoreDots: scoreDots, fgsCard: fgsCard, fgsPanel: fgsPanel,
     catFaceGuideSvg: catFaceGuideSvg, captureViewfinder: captureViewfinder, captureChecklist: captureChecklist, catFaceGuide: catFaceGuide,
     qualityGauge: qualityGauge, qualityGate: qualityGate,
-    analyzingState: analyzingState,
+    analyzingState: analyzingState, analyzingProgress: analyzingProgress, botanicalSprig: botanicalSprig, seasonStamp: seasonStamp,
+    careTip: careTip, CARE_TIPS: CARE_TIPS, dailyNote: dailyNote, careNote: careNote, fgsEveryday: fgsEveryday,
     trendChart: trendChart, trendLegend: trendLegend, sparkline: sparkline, baselineProgress: baselineProgress, baselineDeviation: baselineDeviation,
     NAV: NAV, tabBar: tabBar, rail: rail, catHeader: catHeader, catSheet: catSheet, qualityPassBar: qualityPassBar,
     // cat profile delight
