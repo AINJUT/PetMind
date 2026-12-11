@@ -13,3 +13,4 @@ artifacts/
 .torch-cache/
 *.log
 .env.local
+/petmind-test-media/

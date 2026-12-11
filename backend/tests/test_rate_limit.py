@@ -50,3 +50,19 @@ def test_provider_callback_is_fail_closed_when_limiter_is_unavailable(monkeypatc
             content=b"{}",
         )
     assert response.status_code == 503
+
+
+def test_client_ip_respects_trusted_proxy_hops(monkeypatch):
+    from types import SimpleNamespace
+    from petmind.rate_limit import _client_ip
+
+    req = SimpleNamespace(
+        client=SimpleNamespace(host="10.0.0.1"),
+        headers={"x-forwarded-for": "198.51.100.99, 203.0.113.5, 192.0.2.8"},
+    )
+    monkeypatch.setattr("petmind.rate_limit.get_settings", lambda: SimpleNamespace(trusted_proxy_hops=0))
+    assert _client_ip(req) == "10.0.0.1"
+    monkeypatch.setattr("petmind.rate_limit.get_settings", lambda: SimpleNamespace(trusted_proxy_hops=1))
+    assert _client_ip(req) == "192.0.2.8"
+    monkeypatch.setattr("petmind.rate_limit.get_settings", lambda: SimpleNamespace(trusted_proxy_hops=2))
+    assert _client_ip(req) == "203.0.113.5"

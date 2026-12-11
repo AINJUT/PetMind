@@ -164,3 +164,10 @@ test('backup import rejects inconsistent totals and malformed observations',()=>
   assert.throws(()=>importPainRecord({...backup,result:{...backup.result,pain_estimate:{...pain,...change}}}));
  }
 });
+
+test('network errors explain the local service failure without claiming the external request was unsent',()=>{
+ const {visionErrorMessage}=require('../observation.js');
+ assert.match(visionErrorMessage(new TypeError('Failed to fetch')),/本机观察服务/);
+ assert.match(visionErrorMessage(new TypeError('Failed to fetch')),/不代表.*未收到/);
+ assert.equal(visionErrorMessage(new Error('DeepSeek 调用失败（HTTP 502）')),'DeepSeek 调用失败（HTTP 502）');
+});

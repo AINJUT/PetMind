@@ -1,5 +1,30 @@
 {
   "$defs": {
+    "FaceDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "boxes": {
+          "items": {
+            "items": {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "maxItems": 5,
+          "title": "Boxes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "boxes"
+      ],
+      "title": "FaceDetection",
+      "type": "object"
+    },
     "ObservationUnit": {
       "additionalProperties": false,
       "properties": {
@@ -75,7 +100,24 @@
     }
   },
   "additionalProperties": false,
+  "description": "Remote model response; it cannot supply local landmark coordinates.",
   "properties": {
+    "face_detection": {
+      "$ref": "#/$defs/FaceDetection"
+    },
+    "awake_state": {
+      "enum": [
+        "awake",
+        "asleep",
+        "uncertain"
+      ],
+      "title": "Awake State",
+      "type": "string"
+    },
+    "head_context_visible": {
+      "title": "Head Context Visible",
+      "type": "boolean"
+    },
     "image_usable": {
       "title": "Image Usable",
       "type": "boolean"
@@ -109,12 +151,15 @@
     }
   },
   "required": [
+    "face_detection",
+    "awake_state",
+    "head_context_visible",
     "image_usable",
     "summary",
     "units",
     "next_steps",
     "limitations"
   ],
-  "title": "ObservationReport",
+  "title": "VisionObservationResponse",
   "type": "object"
 }

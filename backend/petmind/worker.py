@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 
 from .ai import DemoAnalysisProvider, ProviderDispatchError, get_analysis_provider
 from .config import get_settings
-from .database import SessionLocal
+from .database import SessionLocal, supports_skip_locked
 from .models import Analysis, AnalysisStatus, WorkerHeartbeat, utcnow
 from .schemas import ProviderResultIn
 from .services import apply_provider_result
@@ -29,6 +29,8 @@ def record_heartbeat(db, worker_id=WORKER_ID, role="analysis"):
 def recover_stale_jobs(db):
     settings = get_settings()
     now = utcnow()
+    from .pilot_jobs import expire_overdue
+    expired_deadlines=expire_overdue(db,now)
     provider_deadline = now - timedelta(seconds=settings.provider_result_timeout_seconds)
     # A conditional update preserves a result committed before this timeout scan.
     # Accepted tasks are not redispatched: a late result cannot identify a new attempt.
@@ -53,7 +55,11 @@ def recover_stale_jobs(db):
         )
     )
     for job in stale:
-        if job.attempt_count < settings.worker_max_attempts:
+        if job.provider=="multimodal":
+            from .pilot_quota import settle_quota
+            changed=db.execute(update(Analysis).where(Analysis.id==job.id,Analysis.status==job.status,Analysis.lease_owner==job.lease_owner,Analysis.lease_expires_at<now).values(status=AnalysisStatus.failed,failure_code="processing_timeout",completed_at=now,lease_owner=None,lease_expires_at=None).execution_options(synchronize_session=False))
+            if changed.rowcount:settle_quota(db,job.id,"technical_failure")
+        elif job.attempt_count < settings.worker_max_attempts:
             job.status = AnalysisStatus.queued
             job.next_attempt_at = utcnow()
             job.processing_started_at = None
@@ -63,20 +69,24 @@ def recover_stale_jobs(db):
             job.status = AnalysisStatus.failed
             job.failure_code = "processing_timeout"
             job.completed_at = utcnow()
-    if stale or expired.rowcount:
+    if stale or expired.rowcount or expired_deadlines:
         db.commit()
 
 
-def process_next_job() -> bool:
+def process_next_job(analysis_id=None) -> bool:
     settings = get_settings()
     with SessionLocal() as db:
         record_heartbeat(db)
-        recover_stale_jobs(db)
+        if analysis_id is None:
+            recover_stale_jobs(db)
+        else:
+            from .pilot_jobs import expire_overdue
+            if expire_overdue(db,utcnow(),analysis_id):db.commit()
         job = db.scalar(
             select(Analysis)
-            .where(Analysis.status == AnalysisStatus.queued, Analysis.next_attempt_at <= utcnow())
+            .where(Analysis.status == AnalysisStatus.queued, Analysis.next_attempt_at <= utcnow(), *([Analysis.id==analysis_id] if analysis_id is not None else []))
             .order_by(Analysis.created_at.asc())
-            .with_for_update(skip_locked=True)
+            .with_for_update(skip_locked=supports_skip_locked(db))
             .limit(1)
         )
         if not job:
@@ -194,9 +204,21 @@ def run_forever():
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
     while True:
-        if not process_next_job():
+        try:
+            if not process_next_job():
+                time.sleep(settings.worker_poll_seconds)
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            logger.exception("analysis worker loop failed; retrying after poll interval")
             time.sleep(settings.worker_poll_seconds)
 
 
 if __name__ == "__main__":
+    import argparse
+    parser=argparse.ArgumentParser(description="Run observation jobs, or exactly one selected task")
+    parser.add_argument('--analysis-id',help='Only process this queued task once, never another task')
+    args=parser.parse_args()
+    if args.analysis_id is not None:
+        raise SystemExit(0 if process_next_job(analysis_id=args.analysis_id) else 2)
     run_forever()

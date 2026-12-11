@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 
 def report(head=None):
-    return {"image_usable": True, "summary": "双眼略收窄，需结合日常状态观察。",
+    return {"awake_state":"awake", "head_context_visible":head is not None, "face_detection":{"boxes":[[100,100,900,900]]},"image_usable": True, "summary": "双眼略收窄，需结合日常状态观察。",
         "units": {name: {"score": head if name == "head" else 0,
             "evidence": "肩部被遮挡" if name == "head" and head is None else "可见轮廓自然",
             "unscorable_reason": "肩线不清晰" if name == "head" and head is None else None}
@@ -21,7 +21,7 @@ def settings():
 
 def test_partial_report_preserves_unknown_and_rejects_invalid_scores():
     from petmind.observation import ObservationReport
-    assert ObservationReport.model_validate(report()).reference_total is None
+    assert ObservationReport.model_validate(report()).reference_total == 0
     assert ObservationReport.model_validate(report(0)).reference_total == 0
     invalid = report()
     invalid["units"]["head"]["score"] = True
@@ -88,7 +88,7 @@ def test_worker_persists_partial_observation_without_fabricated_pain(client_with
     result = client.get("/api/v1/analyses/"+created["id"], headers=headers).json()
     assert result["status"] == "succeeded"
     assert result["observation"]["units"]["head"]["score"] is None
-    assert result["observation_summary"]["total"] is None
+    assert result["observation_summary"]["total"] == 0
     assert result["observation_summary"]["scorable_count"] == 4
     assert result["pain_score"] is None and result["confidence"] is None and result["fgs"] is None
     assert result["fgs_summary"] is None
@@ -183,9 +183,9 @@ def test_committed_schema_matches_validation_model():
     if sys.version_info < (3, 10):
         pytest.skip("Pydantic schema generation needs newer Python in this environment")
     from pathlib import Path
-    from petmind.observation import ObservationReport
+    from petmind.observation import VisionObservationResponse
     schema = Path(__file__).parents[1]/"petmind/ai/observation.schema.json"
-    assert json.loads(schema.read_text()) == ObservationReport.model_json_schema()
+    assert json.loads(schema.read_text()) == VisionObservationResponse.model_json_schema()
 
 
 def test_full_upload_queue_transport_readback(client_with_uploaded_media, monkeypatch):
@@ -219,6 +219,25 @@ def test_full_upload_queue_transport_readback(client_with_uploaded_media, monkey
     assert result["pain_score"] is None
     history = client.get("/api/v1/analyses",headers=headers).json()
     assert history["items"][0]["observation"]["summary"] == payload["summary"]
+    assert history["items"][0]["observation"]["localization"]["box"] is not None
     home = client.get("/api/v1/cats/"+cat["id"]+"/home-summary",headers=headers)
     assert home.status_code == 200
     assert home.json()["latest_analysis"]["observation_summary"]["total"] == 4
+
+@pytest.mark.parametrize('field,value',[('evidence','   '),('unscorable_reason','   ')])
+def test_empty_evidence_or_missing_reason_is_not_a_valid_observation(field,value):
+ from petmind.observation import ObservationReport
+ d=report();d['units']['head'][field]=value
+ with pytest.raises(ValidationError):ObservationReport.model_validate(d)
+
+
+def test_openai_key_is_used_only_for_official_endpoint(monkeypatch):
+    from petmind.config import Settings
+
+    monkeypatch.delenv("PETMIND_OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+    options = dict(_env_file=None, multimodal_api_key="test-other-key")
+    official = Settings(**options, multimodal_base_url="https://api.openai.com/v1")
+    other = Settings(**options, multimodal_base_url="https://api.deepseek.com")
+    assert official.multimodal_request_key.get_secret_value() == "test-openai-key"
+    assert other.multimodal_request_key.get_secret_value() == "test-other-key"

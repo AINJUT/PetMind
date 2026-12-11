@@ -50,7 +50,28 @@
     };
     image.src = url;
   }
-  const api = { boxFromDrag, imagePoint, mount };
+  // Read-only result viewer: no pointer handlers or editable rectangle.
+  function show(canvas, url, localization) {
+    return new Promise((resolve, reject) => {
+      const image=new Image();
+      image.onerror=()=>reject(new Error('image unavailable'));
+      image.onload=()=>{
+        if(!canvas.isConnected){resolve();return;}
+        canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+        const sx=canvas.width/localization.image_width,sy=canvas.height/localization.image_height;
+        ctx.strokeStyle='#386851';ctx.lineWidth=Math.max(2,canvas.width/300);
+        for(const [x1,y1,x2,y2] of localization.boxes||[])ctx.strokeRect(x1*sx,y1*sy,(x2-x1)*sx,(y2-y1)*sy);
+        if(localization.box){
+          const [x1,y1,x2,y2]=localization.box;ctx.fillStyle='#ef7e41';
+          for(const [x,y] of localization.points||[]){ctx.beginPath();ctx.arc((x1+x*(x2-x1))*sx,(y1+y*(y2-y1))*sy,Math.max(2,canvas.width/250),0,Math.PI*2);ctx.fill();}
+        }
+        resolve();
+      };
+      image.src=url;
+    });
+  }
+  const api = { boxFromDrag, imagePoint, mount, show };
   if (typeof module !== 'undefined') module.exports = api;
   else root.PetMindFaceBox = api;
 })(typeof window !== 'undefined' ? window : this);

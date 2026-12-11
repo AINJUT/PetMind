@@ -163,7 +163,11 @@
     if (!Number.isInteger(index) || index < 0 || index >= records.length) throw new Error('记录已变更，请刷新后重试。');
     return records.filter((_, i) => i !== index);
   }
-  const helpers = { importPainRecord, savePainHistory, removePainHistory, makePainRecord, editFaceBox, hitFaceBox, makeVisionExport, landmarkRegion, normalizeDragBox, validateBox, buildAssessment, createRevisionGate, makeRecord, validateImageFile, makeExport };
+  function visionErrorMessage(error) {
+    if(error?.name==="TypeError" && /fetch|network|load failed/i.test(error.message||"")) return "无法连接本机观察服务（127.0.0.1:5174）。请启动本机服务并刷新状态后再试；连接中断不代表服务商未收到照片，请勿连续点击重试。";
+    return error?.message || "请求失败，请检查本机服务状态。";
+  }
+  const helpers = { visionErrorMessage, importPainRecord, savePainHistory, removePainHistory, makePainRecord, editFaceBox, hitFaceBox, makeVisionExport, landmarkRegion, normalizeDragBox, validateBox, buildAssessment, createRevisionGate, makeRecord, validateImageFile, makeExport };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof document === 'undefined') return;
 
@@ -516,7 +520,7 @@
       $('deepseek-output').textContent=data.analysis;
       $('deepseek-status').textContent=`来源：DeepSeek API · ${data.model} · 请求：${data.request_id || '未提供'} · 未经临床验证`;
     } catch(error) {
-      if(imageGate.isCurrent(token) && visionController===controller && error.name!=='AbortError') $('deepseek-status').textContent=error.message;
+      if(imageGate.isCurrent(token) && visionController===controller && error.name!=='AbortError') $('deepseek-status').textContent=visionErrorMessage(error);
     } finally { if(visionController===controller) cancelVision(); }
   });
 
@@ -524,7 +528,7 @@
     $('pain-result').hidden=false;
     $('pain-score').textContent=pain.status==='estimated' ? `${pain.total} / ${pain.max_score}` : '无法判断';
     $('pain-score-detail').textContent=pain.status==='estimated' ? `FGS 面部评分参考（模型估计） · ${pain.scorable_count}/5 项可评分 · 归一化 ${pain.ratio.toFixed(2)}` : '不输出总分，不将缺失项目当作零分。';
-    $('pain-summary-text').textContent=pain.summary;
+    $('pain-summary-text').textContent=[pain.marker_text,pain.summary].filter(Boolean).join(' · ');
     $('pain-limits').textContent=[...(pain.unable_reasons||[]),...(pain.quality_issues||[]),...(pain.limitations||[]),pain.message].filter(Boolean).join('；');
     $('pain-units').replaceChildren();
     for(const [key,label] of ACTIONS) {

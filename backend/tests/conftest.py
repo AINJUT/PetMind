@@ -1,11 +1,22 @@
 import os
+from pathlib import Path
+import sys
 
 import pytest
 from image_data import TEST_JPEG
 
+REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+os.environ.setdefault("PETMIND_ENV_FILE", "")
 os.environ.setdefault("PETMIND_DATABASE_URL", "sqlite:///./petmind-test.db")
 os.environ.setdefault("PETMIND_INTERNAL_API_TOKEN", "test-internal-token")
 os.environ.setdefault("PETMIND_LOCAL_STORAGE_ROOT", "./petmind-test-media")
+os.environ.setdefault("PETMIND_STORAGE_BACKEND", "local")
+os.environ.setdefault("PETMIND_ANALYSIS_PROVIDER", "demo")
+os.environ.setdefault("PETMIND_PILOT_ENABLED", "false")
+os.environ.setdefault("PETMIND_LOCAL_BROWSE_ONLY", "false")
 os.environ.setdefault("PETMIND_AUTH_RATE_LIMIT_PER_MINUTE", "1000")
 os.environ.setdefault("PETMIND_ANALYSIS_RATE_LIMIT_PER_MINUTE", "1000")
 os.environ.setdefault("PETMIND_ENVIRONMENT", "test")

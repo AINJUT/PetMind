@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+from functools import lru_cache
 import time
 import warnings
 from io import BytesIO
@@ -244,9 +245,22 @@ class S3StorageProvider(StorageProvider):
         }
 
 
+@lru_cache(maxsize=4)
+def _cached_s3_storage(endpoint_url: str, public_endpoint_url: str, region: str, bucket: str, access_key: str, secret_key: str) -> S3StorageProvider:
+    return S3StorageProvider()
+
+
 def get_storage() -> StorageProvider:
-    if get_settings().storage_backend == "s3":
-        return S3StorageProvider()
+    settings = get_settings()
+    if settings.storage_backend == "s3":
+        return _cached_s3_storage(
+            settings.s3_endpoint_url,
+            settings.s3_public_endpoint_url,
+            settings.s3_region,
+            settings.s3_bucket,
+            settings.s3_access_key,
+            settings.s3_secret_key,
+        )
     return LocalStorageProvider()
 
 

@@ -5,3 +5,4 @@
 .face-box-panel{margin-top:20px}.face-box-panel p{font-size:12px;line-height:1.8}#face-canvas{display:block;width:100%;height:auto;border-radius:12px;touch-action:none;cursor:crosshair;background:#f4f7ef}.btn:disabled{opacity:.5;cursor:not-allowed}.upload.has-photo{min-height:70px}
 
 .real-entry{position:fixed;right:24px;bottom:24px;z-index:20;background:#386851;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 3px 18px #1e352530;text-decoration:none;font-size:13px}
+.selected-photo,#auto-face-canvas{display:block;width:100%;max-height:560px;object-fit:contain;border-radius:12px;background:#f4f7ef}#auto-face-canvas{cursor:default}

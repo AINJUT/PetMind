@@ -46,11 +46,18 @@
       finally { this.refreshPromise = null; }
     }
     async request(path, options = {}, retry = true) {
+      const { responseType, ...fetchOptions } = options;
       const headers = new Headers(options.headers || {});
       if (options.body && !(options.body instanceof Blob) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
       if (this.tokens?.access_token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${this.tokens.access_token}`);
       const session = this.tokens;
-      const response = await fetch(path.startsWith("http") ? path : this.baseURL + path, { ...options, headers });
+      let response;
+      try { response = await fetch(path.startsWith("http") ? path : this.baseURL + path, { ...fetchOptions, headers }); }
+      catch (error) {
+        if(error?.name==="AbortError") throw error;
+        if(error?.name!=="TypeError") throw error;
+        throw new APIError("无法连接观察服务，请检查服务启动及网络状态。本次未自动重试；连接中断不代表模型服务未收到请求，请先查看历史记录。",0,"network_unreachable");
+      }
       if (response.status === 401 && retry && this.tokens?.refresh_token) {
         if (session?.user_id !== this.tokens.user_id) throw new APIError("账户已切换，请重新操作", 409);
         // Another request may already have rotated the token while this one was in flight.
@@ -62,7 +69,7 @@
         try { detail = (await response.json()).detail || detail; } catch (_) {}
         throw new APIError(typeof detail === "string" ? detail : JSON.stringify(detail), response.status, detail);
       }
-      return response.status === 204 ? null : response.json();
+      return response.status === 204 ? null : responseType === "blob" ? response.blob() : response.json();
     }
     cats() { return this.request("/api/v1/cats"); }
     capabilities() { return this.request("/api/v1/capabilities", {}, false); }
@@ -84,17 +91,19 @@
       if (cursor) query.set("cursor", cursor); if (state) query.set("status", state);
       return this.request(`/api/v1/analyses?${query}`);
     }
+    mediaImage(id) { return this.request(`/api/v1/media/${id}/image`, {responseType: "blob"}); }
+    exportObservation(id) { return this.request(`/api/v1/analyses/${id}/export`); }
     analysis(id) { return this.request(`/api/v1/analyses/${id}`); }
     feedback(id, body) { const payload = { ...body, note: body.note ?? body.notes ?? null }; delete payload.notes; return this.request(`/api/v1/analyses/${id}/feedback`, { method: "PUT", body: JSON.stringify(payload) }); }
     async deleteAnalysis(item) {
       await this.request(`/api/v1/analyses/${item.id}`, { method: "DELETE" });
-      try { await this.request(`/api/v1/media/${item.media_id}`, { method: "DELETE" }); } catch (_) {}
+      // The backend transaction queues both the original and training copies.
     }
-    async uploadMedia(file, catId, externalProcessing = false) {
+    async uploadMedia(file, catId, externalProcessing = false, trainingAllowed = false) {
       const bytes = await file.arrayBuffer();
       const hash = await crypto.subtle.digest("SHA-256", bytes);
       const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-      const media = await this.request("/api/v1/media/reservations", { method: "POST", body: JSON.stringify({ cat_id: catId, content_type: file.type || "image/jpeg", byte_size: file.size, sha256, usage_scope: "analysis_only", consent_granted: true, policy_version: externalProcessing ? "vision-external-v1" : "P0-2026-09", consent_source: "web" }) });
+      const media = await this.request("/api/v1/media/reservations", { method: "POST", body: JSON.stringify({ cat_id: catId, content_type: file.type || "image/jpeg", byte_size: file.size, sha256, usage_scope: trainingAllowed?"training_opt_in":"analysis_only", training_policy_version:trainingAllowed?"pilot-training-v1":undefined, consent_granted: true, policy_version: externalProcessing ? "vision-external-v1" : "P0-2026-09", consent_source: "web" }) });
       const upload = await fetch(media.upload.url, { method: media.upload.method, headers: new Headers(media.upload.headers || {}), body: file });
       if (!upload.ok) throw new APIError("照片上传失败", upload.status, await upload.text());
       await this.request(`/api/v1/media/${media.id}/complete`, { method: "POST" });
@@ -104,26 +113,30 @@
       const media = await this.uploadMedia(file, catId);
       return this.request(`/api/v1/media/${media.id}/landmarks`, { method: "POST", body: JSON.stringify({ box }) });
     }
-    async uploadAndAnalyze(file, catId, scenario, externalProcessing = false) {
-      const media = await this.uploadMedia(file, catId, externalProcessing);
+    async uploadAndAnalyze(file, catId, scenario, externalProcessing = false, trainingAllowed = false, forceReanalysis = false) {
+      const media = await this.uploadMedia(file, catId, externalProcessing, trainingAllowed);
       const payload = { cat_id: catId, media_id: media.id, client_request_id: crypto.randomUUID() };
+      if(forceReanalysis)payload.force_reanalysis=true;
       if (scenario) payload.demo_scenario = scenario;
       const analysis = await this.request("/api/v1/analyses", { method: "POST", body: JSON.stringify(payload) });
       return this.pollAnalysis(analysis.id);
     }
-    async pollAnalysis(id) {
+    async pollAnalysis(id, maxAttempts = 80) {
       let latest;
-      for (let index = 0; index < 30; index += 1) {
+      for (let index = 0; index < maxAttempts; index += 1) {
         latest = await this.analysis(id);
         if (["succeeded", "unable", "failed", "cancelled"].includes(latest.status)) return latest;
-        await new Promise(resolve => setTimeout(resolve, 700));
+        const delay = index < 10 ? 700 : index < 30 ? 1200 : 2000;
+        await new Promise(resolve => setTimeout(resolve, delay));
       }
       return latest;
     }
-    register(email, password) { return this.auth("/api/v1/auth/register", email, password); }
+    pilotStatus() { return this.request("/api/v1/pilot"); }
+    claimPilot(code) { return this.request("/api/v1/pilot/claim",{method:"POST",body:JSON.stringify({code})}); }
+    register(email, password, invite_code) { return this.auth("/api/v1/auth/register", email, password, invite_code); }
     login(email, password) { return this.auth("/api/v1/auth/login", email, password); }
-    upgrade(email, password) { return this.auth("/api/v1/auth/upgrade", email, password); }
-    async auth(path, email, password) { const tokens = await this.request(path, { method: "POST", body: JSON.stringify({ email, password }) }); this.saveTokens(tokens); return tokens; }
+    upgrade(email, password, invite_code) { return this.auth("/api/v1/auth/upgrade", email, password, invite_code); }
+    async auth(path, email, password, invite_code) { const tokens = await this.request(path, { method: "POST", body: JSON.stringify({ email, password, invite_code }) }); this.saveTokens(tokens); return tokens; }
     async logout() { try { await this.request("/api/v1/sessions/current", { method: "DELETE" }); } finally { this.saveTokens(null); } }
     async deleteAccount() { await this.request("/api/v1/me", { method: "DELETE", headers: { "X-Confirm-Delete": "DELETE" } }); this.saveTokens(null); }
   }

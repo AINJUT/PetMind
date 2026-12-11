@@ -47,7 +47,7 @@ def test_downgrade_and_reupgrade(tmp_path):
     command.upgrade(config, "head")
     engine = create_engine("sqlite:///{}".format(path))
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
 
 
 def test_observation_column_added_to_existing_database(tmp_path):

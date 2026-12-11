@@ -126,6 +126,8 @@ class MediaAsset(Base):
     usage_scope: Mapped[UsageScope] = mapped_column(Enum(UsageScope), default=UsageScope.analysis_only)
     status: Mapped[MediaStatus] = mapped_column(Enum(MediaStatus), default=MediaStatus.reserved)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True),index=True)
+    training_policy_version: Mapped[Optional[str]] = mapped_column(String(40))
     uploaded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
@@ -162,6 +164,14 @@ class Analysis(Base):
     status: Mapped[AnalysisStatus] = mapped_column(Enum(AnalysisStatus), default=AnalysisStatus.awaiting_provider)
     provider: Mapped[str] = mapped_column(String(80), default="reserved")
     provider_job_id: Mapped[Optional[str]] = mapped_column(String(120))
+    records_expire_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True),index=True)
+    image_expired: Mapped[bool] = mapped_column(Boolean,default=False)
+    deadline_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    cache_source_id: Mapped[Optional[str]] = mapped_column(String(36))
+    source_completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    request_model: Mapped[Optional[str]] = mapped_column(String(100))
+    marker_rule_version: Mapped[Optional[str]] = mapped_column(String(60))
+    force_reanalysis: Mapped[bool] = mapped_column(Boolean,default=False)
     attempt_count: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     processing_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
@@ -222,6 +232,7 @@ class Feedback(Base):
     agreement: Mapped[FeedbackAgreement] = mapped_column(Enum(FeedbackAgreement))
     vet_visit: Mapped[VetVisit] = mapped_column(Enum(VetVisit), default=VetVisit.undisclosed)
     note: Mapped[Optional[str]] = mapped_column(Text)
+    understands_result: Mapped[Optional[bool]] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -245,3 +256,78 @@ class WorkerHeartbeat(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     details: Mapped[Optional[dict]] = mapped_column(JSON)
+
+
+class PilotCampaign(Base):
+    __tablename__ = 'pilot_campaigns'
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default='private-pilot')
+    starts_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    owner_name: Mapped[Optional[str]] = mapped_column(String(100))
+    paused: Mapped[bool] = mapped_column(Boolean, default=True)
+    pause_reason: Mapped[Optional[str]] = mapped_column(String(300))
+    invite_count: Mapped[int] = mapped_column(Integer, default=0)
+    quota_used: Mapped[int] = mapped_column(Integer, default=0)
+    quota_limit: Mapped[int] = mapped_column(Integer, default=200)
+    budget_limit: Mapped[Decimal] = mapped_column(Numeric(14,6), default=Decimal('100'))
+    budget_occupied: Mapped[Decimal] = mapped_column(Numeric(14,6), default=Decimal('0'))
+
+
+class PilotInvite(Base):
+    __tablename__ = 'pilot_invites'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    email: Mapped[str] = mapped_column(String(254),unique=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[Optional[str]] = mapped_column(ForeignKey('users.id',ondelete='SET NULL'),unique=True)
+    claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    quota_used: Mapped[int] = mapped_column(Integer,default=0)
+    quota_limit: Mapped[int] = mapped_column(Integer,default=20)
+    understands_result: Mapped[Optional[bool]] = mapped_column(Boolean)
+
+
+class PilotQuotaReservation(Base):
+    __tablename__ = 'pilot_quota_reservations'
+    analysis_id: Mapped[str] = mapped_column(String(36),primary_key=True)
+    invite_id: Mapped[str] = mapped_column(ForeignKey('pilot_invites.id'))
+    state: Mapped[str] = mapped_column(String(20),default='held')
+    outcome: Mapped[Optional[str]] = mapped_column(String(30))
+
+
+class PilotBudgetReservation(Base):
+    __tablename__ = 'pilot_budget_reservations'
+    analysis_id: Mapped[str] = mapped_column(String(36),primary_key=True)
+    ceiling_cny: Mapped[Decimal] = mapped_column(Numeric(14,6))
+    pricing_version: Mapped[str] = mapped_column(String(200))
+    actual_cny: Mapped[Optional[Decimal]] = mapped_column(Numeric(14,6))
+    state: Mapped[str] = mapped_column(String(20),default='held')
+    evidence: Mapped[Optional[str]] = mapped_column(String(500))
+
+
+class PilotAttempt(Base):
+    __tablename__ = 'pilot_attempts'
+    id: Mapped[str] = mapped_column(String(120),primary_key=True)
+    analysis_id: Mapped[str] = mapped_column(String(36),index=True)
+    usage: Mapped[Optional[dict]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=utcnow)
+
+
+class TrainingSample(Base):
+    __tablename__='training_samples'
+    id: Mapped[str] = mapped_column(String(36),primary_key=True,default=new_id)
+    source_media_id: Mapped[Optional[str]] = mapped_column(ForeignKey('media_assets.id',ondelete='SET NULL'),index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(ForeignKey('users.id',ondelete='SET NULL'),index=True)
+    object_key: Mapped[str] = mapped_column(String(300),unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),index=True)
+    state: Mapped[str] = mapped_column(String(30),default='pending_review')
+    annotation_source: Mapped[str] = mapped_column(String(40),default='model_unvalidated')
+    annotation: Mapped[Optional[dict]] = mapped_column(JSON)
+    consent_version: Mapped[str] = mapped_column(String(40),default='pilot-training-v1')
+
+class TrainingBatchMembership(Base):
+    __tablename__='training_batch_memberships'
+    id: Mapped[str] = mapped_column(String(36),primary_key=True,default=new_id)
+    sample_id: Mapped[Optional[str]] = mapped_column(ForeignKey('training_samples.id',ondelete='SET NULL'),index=True)
+    batch_id: Mapped[str] = mapped_column(String(100))
+    model_version: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=utcnow)

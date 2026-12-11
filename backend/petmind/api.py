@@ -12,6 +12,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from .ai import get_analysis_provider
+from .ai.multimodal import PROMPT_VERSION
 from .landmark_preview import predict_preview, preview_capability
 from .config import get_settings
 from .cleanup import enqueue_storage_deletions
@@ -149,6 +150,7 @@ def capabilities():
     settings = get_settings()
     return {
         "api_version": "v1",
+        "browse_only": settings.local_browse_only,
         "environment": settings.environment,
         "provider": "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
         "face_analysis": {
@@ -157,11 +159,12 @@ def capabilities():
                 "enabled": settings.analysis_provider == "multimodal",
                 "configured": settings.analysis_provider == "multimodal" and settings.multimodal_ready,
                 "kind": "multimodal_reference", "clinically_validated": False,
+                "automatic_face_detection": True, "automatic_landmarks": True,
                 "external_processing": settings.analysis_provider == "multimodal",
             },
             "landmark_preview": preview_capability(),
             "provider": "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
-            "contract": "owner-observation-v1" if settings.analysis_provider == "multimodal" else "provider-result-v1",
+            "contract": PROMPT_VERSION if settings.analysis_provider == "multimodal" else "provider-result-v1",
             "accepted_inputs": ["image/jpeg", "image/png", "image/webp"],
         },
         "medical_boundary": "health_observation_only_not_diagnosis",
@@ -189,9 +192,14 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
     email = normalize_email(body.email)
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="email is already registered")
+    if get_settings().pilot_enabled and not body.invite_code:raise HTTPException(403,'pilot_invitation_required')
     user = User(kind=UserKind.registered, email=email, password_hash=hash_password(body.password))
     db.add(user)
     db.flush()
+    if get_settings().pilot_enabled:
+        from .pilot_access import claim_invite
+        claim_invite(db,user,body.invite_code,utcnow())
+        user.training_consent=True;user.training_consent_at=utcnow()
     auth_session, access_token, refresh_token = issue_session(db, user, request.headers.get("user-agent"))
     return token_output(user, auth_session, access_token, refresh_token)
 
@@ -205,7 +213,12 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     return token_output(user, auth_session, access_token, refresh_token)
 
 
-@router.post("/auth/upgrade", response_model=SessionTokensOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/auth/upgrade",
+    response_model=SessionTokensOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(auth_rate_limit)],
+)
 def upgrade_guest(
     body: RegisterIn,
     request: Request,
@@ -217,8 +230,13 @@ def upgrade_guest(
     email = normalize_email(body.email)
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="email is already registered")
+    if get_settings().pilot_enabled and not body.invite_code:raise HTTPException(403,'pilot_invitation_required')
     auth.user.kind = UserKind.registered
     auth.user.email = email
+    if get_settings().pilot_enabled:
+        from .pilot_access import claim_invite
+        claim_invite(db,auth.user,body.invite_code,utcnow())
+        if auth.user.training_consent_at is None:auth.user.training_consent=True;auth.user.training_consent_at=utcnow()
     auth.user.password_hash = hash_password(body.password)
     auth.session.revoked_at = utcnow()
     db.flush()
@@ -270,6 +288,8 @@ def update_consents(body: ConsentUpdate, db: Session = Depends(get_db), user: Us
     user.training_consent = body.training_consent
     user.training_consent_at = utcnow() if body.training_consent else None
     if not body.training_consent:
+        from .retention import withdraw_training
+        withdraw_training(db,user,utcnow())
         db.execute(
             update(MediaAsset)
             .where(MediaAsset.user_id == user.id, MediaAsset.usage_scope == UsageScope.training_opt_in)
@@ -290,6 +310,12 @@ def delete_account(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="X-Confirm-Delete: DELETE is required")
     media_items = list(db.scalars(select(MediaAsset).where(MediaAsset.user_id == user.id)))
     enqueue_storage_deletions(db, media_items)
+    from .models import PilotInvite,TrainingSample
+    for invite in db.scalars(select(PilotInvite).where(PilotInvite.user_id==user.id)):
+        invite.email='deleted-'+invite.id+'@invalid';invite.token_hash=hashlib.sha256(invite.id.encode()).hexdigest();invite.user_id=None
+    db.execute(update(TrainingSample).where(TrainingSample.user_id==user.id).values(user_id=None,annotation=None,state='revoked'))
+    from .pilot_jobs import cancel_for_deletion
+    cancel_for_deletion(db,list(db.scalars(select(Analysis).where(Analysis.user_id==user.id))))
     db.delete(user)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -328,6 +354,8 @@ def update_cat(cat_id: str, body: CatUpdate, db: Session = Depends(get_db), user
 def delete_cat(cat_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     cat = owned_cat(db, user, cat_id)
     enqueue_storage_deletions(db, list(db.scalars(select(MediaAsset).where(MediaAsset.cat_id == cat.id))))
+    from .pilot_jobs import cancel_for_deletion
+    cancel_for_deletion(db,list(db.scalars(select(Analysis).where(Analysis.cat_id==cat.id))))
     db.delete(cat)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -346,16 +374,35 @@ def get_media(media_id: str, db: Session = Depends(get_db), user: User = Depends
     return owned_media(db, user, media_id)
 
 
+@router.get("/media/{media_id}/image")
+def get_media_image(media_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    media = owned_media(db, user, media_id)
+    from .security import as_aware
+    if media.expires_at and as_aware(media.expires_at)<=utcnow():raise HTTPException(410,'image_expired')
+    if media.status != MediaStatus.uploaded:
+        raise HTTPException(409, "照片尚未上传完成")
+    try:
+        raw = get_storage().read_bytes(media)
+    except Exception as exc:
+        raise HTTPException(409, "照片无法读取") from exc
+    if (len(raw) != media.byte_size or not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), media.sha256)
+            or not valid_image_bytes(raw, media.content_type)):
+        raise HTTPException(409, "照片校验失败")
+    return Response(raw, media_type=media.content_type,
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
 @router.put("/media/{media_id}/content", response_model=MediaOut)
 async def upload_local_media(media_id: str, upload_token: str, request: Request, db: Session = Depends(get_db)):
     media = db.get(MediaAsset, media_id)
     if not media or not media.upload_token_hash or not hmac.compare_digest(media.upload_token_hash, hash_token(upload_token)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="upload reservation not found")
+    from .security import as_aware
+    if media.status!=MediaStatus.reserved or as_aware(media.created_at)+timedelta(seconds=900)<=utcnow() or (media.expires_at and as_aware(media.expires_at)<=utcnow()):
+        raise HTTPException(410,"upload reservation expired")
     storage = get_storage()
     if not isinstance(storage, LocalStorageProvider):
         raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, detail="use the presigned object-storage URL")
-    if media.status == MediaStatus.uploaded:
-        return media
     if request.headers.get("content-type", "").split(";", 1)[0].lower() != media.content_type:
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="content type does not match reservation")
     target = storage.path_for(media)
@@ -375,12 +422,17 @@ async def upload_local_media(media_id: str, upload_token: str, request: Request,
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="uploaded content size or sha256 does not match reservation")
         if not valid_image_bytes(temporary.read_bytes(), media.content_type):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="uploaded content is not a supported image")
+        valid=db.execute(update(MediaAsset).where(MediaAsset.id==media.id,MediaAsset.status==MediaStatus.reserved,MediaAsset.upload_token_hash==hash_token(upload_token),MediaAsset.created_at>utcnow()-timedelta(seconds=900),or_(MediaAsset.expires_at.is_(None),MediaAsset.expires_at>utcnow())).values(status=MediaStatus.uploaded).execution_options(synchronize_session=False))
+        if not valid.rowcount:raise HTTPException(410,"upload reservation expired")
         temporary.replace(target)
     finally:
         if temporary.exists():
             temporary.unlink()
     media.status = MediaStatus.uploaded
-    media.uploaded_at = utcnow()
+    media.uploaded_at = media.uploaded_at or utcnow()
+    if get_settings().pilot_enabled:
+        from .retention import schedule_retention
+        schedule_retention(db,media,media.uploaded_at)
     media.upload_token_hash = None
     db.commit()
     db.refresh(media)
@@ -395,7 +447,10 @@ def complete_presigned_media(media_id: str, db: Session = Depends(get_db), user:
     if not get_storage().verify_uploaded(media):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="object storage upload is not complete or does not match")
     media.status = MediaStatus.uploaded
-    media.uploaded_at = utcnow()
+    media.uploaded_at = media.uploaded_at or utcnow()
+    if get_settings().pilot_enabled:
+        from .retention import schedule_retention
+        schedule_retention(db,media,media.uploaded_at)
     media.upload_token_hash = None
     db.commit()
     db.refresh(media)
@@ -407,6 +462,8 @@ def complete_presigned_media(media_id: str, db: Session = Depends(get_db), user:
 def preview_media_landmarks(media_id: str, body: LandmarkPreviewIn, db: Session = Depends(get_db),
                             user: User = Depends(current_user)):
     media = owned_media(db, user, media_id)
+    from .security import as_aware
+    if media.expires_at and as_aware(media.expires_at)<=utcnow():raise HTTPException(410,'image_expired')
     if media.status != MediaStatus.uploaded:
         raise HTTPException(409, "照片尚未上传或已删除")
     consent = db.scalar(select(AnalysisConsent).where(
@@ -452,6 +509,8 @@ def list_analyses(
 ):
     if cat_id:
         owned_cat(db, user, cat_id)
+    from .pilot_jobs import expire_overdue
+    if expire_overdue(db,utcnow()):db.commit()
     query = list_analyses_query(user, cat_id, analysis_status)
     if cursor:
         cursor_time, cursor_id = decode_cursor(cursor)
@@ -465,12 +524,36 @@ def list_analyses(
 
 @router.get("/analyses/{analysis_id}", response_model=AnalysisOut)
 def get_analysis(analysis_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    return owned_analysis(db, user, analysis_id)
+    analysis=owned_analysis(db,user,analysis_id)
+    from .pilot_jobs import expire_overdue
+    if expire_overdue(db,utcnow(),analysis_id):db.commit();db.refresh(analysis)
+    return analysis
+
+
+@router.get("/analyses/{analysis_id}/export")
+def export_model_observation(analysis_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    analysis = owned_analysis(db, user, analysis_id)
+    if analysis.simulated or analysis.status not in (AnalysisStatus.succeeded, AnalysisStatus.unable) or not analysis.observation:
+        raise HTTPException(status_code=409, detail="no completed model observation to export")
+    media = db.get(MediaAsset, analysis.media_id)
+    return {"schema_version": "petmind.backend_observation.v1", "source": "model_unvalidated",
+            "clinical_validation": False,
+            "image": {"media_id": analysis.media_id, "sha256": media.sha256 if media else None},
+            "analysis": AnalysisOut.model_validate(analysis).model_dump(mode="json")}
 
 
 @router.delete("/analyses/{analysis_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_analysis(analysis_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     analysis = owned_analysis(db, user, analysis_id)
+    from .pilot_jobs import cancel_for_deletion
+    cancel_for_deletion(db,[analysis])
+    media=db.get(MediaAsset,analysis.media_id)
+    if media:
+        enqueue_storage_deletions(db,[media])
+        media.status=MediaStatus.deleted
+        media.deleted_at=utcnow()
+        media.upload_token_hash=None
+        db.execute(update(Analysis).where(Analysis.media_id==media.id).values(image_expired=True))
     db.delete(analysis)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -588,7 +671,15 @@ def download_local_media(media_id: str, expires: int, download_token: str, db: S
     storage = get_storage()
     if not media or media.status != MediaStatus.uploaded or not isinstance(storage, LocalStorageProvider):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="media not found")
-    return FileResponse(storage.path_for(media), media_type=media.content_type, filename=media.id)
+    from .security import as_aware
+    if media.expires_at and as_aware(media.expires_at) <= utcnow():
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="image_expired")
+    return FileResponse(
+        storage.path_for(media),
+        media_type=media.content_type,
+        filename=media.id,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @internal_router.post(
@@ -654,3 +745,89 @@ async def receive_provider_result(
         )
     )
     return apply_provider_result(db, analysis, body)
+
+
+# Pilot administration stays behind the existing internal-token boundary.
+from pydantic import BaseModel, Field
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+class PilotSetupIn(BaseModel):
+    starts_at: datetime
+    owner_name: str = Field(min_length=1,max_length=100)
+
+class PilotInviteIn(BaseModel):
+    email: str = Field(min_length=3,max_length=254)
+
+class PilotClaimIn(BaseModel):
+    code: str = Field(min_length=16,max_length=200)
+
+class PilotPauseIn(BaseModel):
+    paused: bool = Field(strict=True)
+    reason: str = Field(min_length=1,max_length=300)
+
+class PilotReconcileIn(BaseModel):
+    analysis_id: str
+    actual_cny: Decimal = Field(ge=0,max_digits=14,decimal_places=6)
+    evidence: str = Field(min_length=1,max_length=500)
+
+@internal_router.post('/pilot/setup',dependencies=[Depends(verify_internal_token)])
+def setup_pilot(body:PilotSetupIn,db:Session=Depends(get_db)):
+    from .models import PilotCampaign
+    from .security import as_aware
+    if db.get(PilotCampaign,'private-pilot'):raise HTTPException(409,'pilot_already_configured')
+    if not body.owner_name.strip():raise HTTPException(422,'pilot_owner_required')
+    c=PilotCampaign(id='private-pilot',starts_at=as_aware(body.starts_at),ends_at=as_aware(body.starts_at)+timedelta(days=14),owner_name=body.owner_name,paused=True)
+    db.add(c);db.commit();return {'configured':True,'paused':True,'ends_at':c.ends_at}
+
+@internal_router.post('/pilot/invites',dependencies=[Depends(verify_internal_token)])
+def invite_pilot(body:PilotInviteIn,db:Session=Depends(get_db)):
+    from .pilot_access import issue_invite
+    code=issue_invite(db,normalize_email(body.email));db.commit();return {'invite_code':code,'email':body.email}
+
+@internal_router.post('/pilot/pause',dependencies=[Depends(verify_internal_token)])
+def pause_pilot(body:PilotPauseIn,db:Session=Depends(get_db)):
+    from .pilot_access import campaign
+    from .security import as_aware
+    c=campaign(db);settings=get_settings()
+    if not body.paused:
+        if not c.owner_name or not c.starts_at or not c.ends_at or not as_aware(c.starts_at)<=utcnow()<as_aware(c.ends_at):raise HTTPException(409,'pilot_window_closed')
+        if not settings.pilot_pricing_valid_until or as_aware(settings.pilot_pricing_valid_until)<=utcnow() or not settings.pilot_request_ceiling_cny or not settings.pilot_pricing_version:raise HTTPException(409,'pilot_pricing_not_verified')
+        if c.budget_occupied>=c.budget_limit:raise HTTPException(409,'pilot_budget_insufficient')
+    c.paused=body.paused;c.pause_reason=body.reason;db.commit();return {'paused':c.paused}
+
+@internal_router.post('/pilot/reconcile',dependencies=[Depends(verify_internal_token)])
+def reconcile_pilot(body:PilotReconcileIn,db:Session=Depends(get_db)):
+    from .pilot_budget import reconcile_budget
+    reconcile_budget(db,body.analysis_id,body.actual_cny,body.evidence);db.commit();return {'reconciled':True}
+
+@router.post('/pilot/claim', dependencies=[Depends(auth_rate_limit)])
+def claim_pilot(body:PilotClaimIn,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    from .pilot_access import claim_invite
+    claim_invite(db,user,body.code,utcnow());db.commit();return {'claimed':True}
+
+@router.get('/pilot')
+def pilot_status(db:Session=Depends(get_db),user:User=Depends(current_user)):
+    from .models import PilotCampaign,PilotInvite
+    from .security import as_aware
+    if not get_settings().pilot_enabled:return {'enabled':False}
+    c=db.get(PilotCampaign,'private-pilot');member=db.scalar(select(PilotInvite).where(PilotInvite.user_id==user.id))
+    if not c:return {'enabled':True,'open':False,'reason':'pilot_not_configured','remaining':0}
+    window=bool(c.starts_at and c.ends_at and as_aware(c.starts_at)<=utcnow()<as_aware(c.ends_at))
+    remaining=min(max(0,20-member.quota_used),max(0,c.quota_limit-c.quota_used)) if member else 0
+    config=get_settings()
+    cost_ready=bool(config.pilot_pricing_valid_until and as_aware(config.pilot_pricing_valid_until)>utcnow() and config.pilot_request_ceiling_cny and config.pilot_pricing_version and c.budget_occupied+config.pilot_request_ceiling_cny<=c.budget_limit)
+    return {'enabled':True,'open':window and not c.paused and remaining>0 and cost_ready,'invited':member is not None,'remaining':remaining,'ends_at':c.ends_at,'paused':c.paused,'reason':c.pause_reason if c.paused else None}
+
+
+@internal_router.post('/pilot/retention-run',dependencies=[Depends(verify_internal_token)])
+def run_pilot_retention(db:Session=Depends(get_db)):
+    from .retention import expire_due_media
+    from dataclasses import asdict
+    result=expire_due_media(db,utcnow());db.commit();return asdict(result)
+
+
+@internal_router.get('/pilot/report',dependencies=[Depends(verify_internal_token)])
+def get_pilot_report(db:Session=Depends(get_db)):
+    from .pilot_metrics import pilot_report
+    return pilot_report(db)

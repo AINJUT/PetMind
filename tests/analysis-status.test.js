@@ -176,7 +176,7 @@ test("multimodal reference preserves partial evidence and complete zero score", 
   assert.doesNotMatch(html,/<img onerror|可信度|FGS 参考分：/);
   assert.match(context.probe.recordLabel(record),/部分观察/);
   observation.units.head={score:0,evidence:"头高于肩线",unscorable_reason:null};
-  context.probe.setResult(context.probe.recordFrom({id:"vision",status:"succeeded",created_at:"2026-10-18",observation,observation_summary:{total:0,scorable_count:5,action:"observe"}}));
+  context.probe.setResult(context.probe.recordFrom({id:"vision",status:"succeeded",created_at:"2026-10-18",observation,observation_summary:{total:0,max_score:10,scorable_count:5,action:"observe"}}));
   assert.match(context.probe.resultPage(),/0 \/ 10/);
 });
 
@@ -189,4 +189,30 @@ test("multimodal setup and API failures give actionable messages", () => {
     context.probe.setResult(context.probe.recordFrom({id:"job",status:"failed",failure_code:failure,created_at:"2026-10-18"}));
     assert.match(context.probe.resultPage(), expected);
   }
+});
+
+
+test("four visible units display the server denominator and escaped provenance",()=>{
+ const context={document:{querySelector:()=>({innerHTML:""}),querySelectorAll:()=>[]},PetMindAPI:class{ensureSession(){return new Promise(()=>{});}},scrollTo(){},setTimeout(){}};
+ vm.createContext(context);
+ vm.runInContext(fs.readFileSync("app.js","utf8")+"\nglobalThis.probe={recordFrom,resultPage,setResult:v=>result=v};",context);
+ const observation={image_usable:true,summary:"参考",units:Object.fromEntries(["ears","eyes","muzzle","whiskers","head"].map(k=>[k,{score:k==="head"?null:1,evidence:"可见",unscorable_reason:k==="head"?"肩线不可见":null}])),next_steps:["复核"],limitations:["单帧"]};
+ context.probe.setResult(context.probe.recordFrom({id:"partial",status:"succeeded",created_at:"2026-11-01",observation,model_version:"deepseek-flash",contract_version:"owner-observation-v4",provider_trace_id:"<script>",observation_summary:{total:4,max_score:8,scorable_count:4,action:"contact_vet"}}));
+ const html=context.probe.resultPage();assert.match(html,/4 \/ 8/);assert.match(html,/4 \/ 5/);assert.match(html,/deepseek-flash/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>|4 \/ 10/);
+});
+
+test("multimodal history hides empty quality denominator and result page pre-fills saved feedback",()=>{
+ const context={document:{querySelector:()=>({innerHTML:""}),querySelectorAll:()=>[]},PetMindAPI:class{ensureSession(){return new Promise(()=>{});}},scrollTo(){},setTimeout(){}};
+ vm.createContext(context);
+ vm.runInContext(fs.readFileSync("app.js","utf8")+"\nglobalThis.probe={recordFrom,table,resultPage,setRecords:v=>state.records=v,setResult:v=>result=v};",context);
+ const observation={image_usable:true,summary:"参考",units:Object.fromEntries(["ears","eyes","muzzle","whiskers","head"].map(k=>[k,{score:0,evidence:"可见",unscorable_reason:null}])),next_steps:["观察"],limitations:["单帧"]};
+ const record=context.probe.recordFrom({id:"mm-1",status:"succeeded",created_at:"2026-11-01",observation,model_version:"deepseek-flash",observation_summary:{total:0,max_score:10,scorable_count:5,action:"observe"},feedback:{understands_result:true,agreement:"agree",vet_visit:"yes"}});
+ context.probe.setRecords([record]);
+ assert.doesNotMatch(context.probe.table(),/— \/ 100/);
+ context.probe.setResult(record);
+ const html=context.probe.resultPage();
+ assert.match(html,/已保存反馈/);
+ assert.match(html,/<option value="yes" selected>能理解<\/option>/);
+ assert.match(html,/<option value="agree" selected>基本符合<\/option>/);
+ assert.match(html,/<option value="yes" selected>是<\/option>/);
 });

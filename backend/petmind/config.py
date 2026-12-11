@@ -1,13 +1,18 @@
 from functools import lru_cache
-from typing import List
+import os
+from typing import List, Literal, Optional
+from decimal import Decimal
+from datetime import datetime
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     app_name: str = "PetMind API"
     environment: str = "development"
+    local_browse_only: bool = False
     database_url: str = "sqlite:///./petmind.db"
     internal_api_token: str = "development-only-change-me"
     access_token_ttl_minutes: int = Field(default=30, ge=5, le=1440)
@@ -23,8 +28,14 @@ class Settings(BaseSettings):
     s3_access_key: str = "petmind-local"
     s3_secret_key: str = "petmind-local-secret"
     landmark_checkpoint_path: str = ""
+    pilot_enabled: bool = False
+    pilot_request_ceiling_cny: Optional[Decimal] = Field(default=None,gt=0,le=100)
+    pilot_pricing_version: str = ""
+    pilot_pricing_valid_until: Optional[datetime] = None
     analysis_provider: str = "demo"
     multimodal_api_key: SecretStr = SecretStr("")
+    openai_api_key: SecretStr = Field(default=SecretStr(""), validation_alias=AliasChoices("PETMIND_OPENAI_API_KEY", "OPENAI_API_KEY"))
+    multimodal_api_format: Literal["responses", "chat_completions"] = "responses"
     multimodal_model: str = Field(default="", max_length=100)
     multimodal_base_url: str = "https://api.openai.com/v1"
     multimodal_timeout_seconds: float = Field(default=60, ge=5, le=90)
@@ -46,19 +57,22 @@ class Settings(BaseSettings):
     provider_callback_rate_limit_per_minute: int = Field(default=120, ge=1, le=10000)
     redis_url: str = "redis://redis:6379/0"
     rate_limit_backend: str = "redis"
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=10)
 
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="PETMIND_", extra="ignore")
+    model_config = SettingsConfigDict(env_file=os.environ.get("PETMIND_ENV_FILE", ".env") or None, env_prefix="PETMIND_", extra="ignore")
 
     @model_validator(mode="after")
     def reject_development_secrets_in_production(self):
         if self.analysis_provider == "multimodal":
-            from urllib.parse import urlsplit
             url = urlsplit(self.multimodal_base_url)
             if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
                 raise ValueError("multimodal base URL must be an HTTPS API endpoint without credentials")
             if self.multimodal_timeout_seconds + 10 >= self.processing_timeout_seconds:
                 raise ValueError("processing timeout must exceed multimodal timeout by more than 10 seconds")
+        if self.pilot_enabled and self.analysis_provider != "multimodal":
+            raise ValueError("private pilot requires the multimodal provider")
         if self.environment == "production":
+            if self.analysis_provider=="multimodal" and not self.pilot_enabled:raise ValueError("production multimodal pilot requires access controls")
             if self.internal_api_token == "development-only-change-me":
                 raise ValueError("PETMIND_INTERNAL_API_TOKEN must be changed outside development")
             if self.analysis_provider == "demo":
@@ -74,14 +88,27 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def multimodal_request_key(self) -> SecretStr:
+        endpoint = urlsplit(self.multimodal_base_url)
+        if endpoint.scheme == "https" and endpoint.netloc == "api.openai.com":
+            if self.openai_api_key.get_secret_value().strip():
+                return self.openai_api_key
+        return self.multimodal_api_key
+
+    @property
     def multimodal_ready(self) -> bool:
-        return bool(self.multimodal_api_key.get_secret_value().strip() and self.multimodal_model.strip())
+        return bool(self.multimodal_request_key.get_secret_value().strip() and self.multimodal_model.strip())
 
     @property
     def cors_origin_list(self) -> List[str]:
         return [part.strip() for part in self.cors_origins.split(",") if part.strip()]
 
 
+def _env_file() -> Optional[str]:
+    configured = os.environ.get("PETMIND_ENV_FILE", ".env")
+    return configured or None
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings(_env_file=_env_file())

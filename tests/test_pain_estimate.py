@@ -52,3 +52,14 @@ def test_structured_api_uses_json_and_rejects_malformed_provider(monkeypatch):
  assert result.json()['schema_version']=='petmind.pain.v1'
  payload['action_units']['eye']['score']=True
  assert c.post('/api/pain/estimate',files=files).status_code==502
+
+@pytest.mark.parametrize('field,value',[('reason','看不清'),('reason','遮挡')])
+def test_scored_unit_cannot_also_claim_unscorable(field,value):
+ d=observation();d['action_units']['eye'][field]=value
+ with pytest.raises(ValidationError):build_estimate(d)
+
+@pytest.mark.parametrize('scores,code',[([0,0,0,0,None],'no_visible_signs'),([0,1,0,0,None],'some_signs'),([2,0,0,0,None],'marked_signs'),([2,0,None,None,None],'information_insufficient')])
+def test_research_marker_follows_visible_units_without_inventing_severity(scores,code):
+ d=observation()
+ for key,score in zip(('ear','eye','muzzle','whisker','head'),scores):d['action_units'][key].update(score=score,reason='不可见' if score is None else '')
+ assert build_estimate(d)['marker_code']==code

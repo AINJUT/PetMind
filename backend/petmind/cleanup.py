@@ -1,23 +1,31 @@
 import logging
 import time
+import uuid
 from datetime import timedelta
 
 from sqlalchemy import select
 
 from .config import get_settings
-from .database import SessionLocal
+from .database import SessionLocal, supports_skip_locked
 from .models import MediaAsset, StorageDeletionJob, utcnow
 from .storage import get_storage
 
 logger = logging.getLogger("petmind.cleanup")
+CLEANUP_WORKER_ID = str(uuid.uuid4())
+RETENTION_INTERVAL_SECONDS = 60.0
 
 
 def enqueue_storage_deletions(db, media_items):
+    media_items=list(media_items)
+    from .retention import revoke_media_training
+    revoke_media_training(db,[item.id for item in media_items if isinstance(item,MediaAsset)])
+    db.flush()
     for item in media_items:
         object_key = item.object_key if isinstance(item, MediaAsset) else str(item)
         existing = db.scalar(select(StorageDeletionJob).where(StorageDeletionJob.object_key == object_key))
         if not existing:
-            db.add(StorageDeletionJob(object_key=object_key))
+            from .retention import enqueue_keys
+            enqueue_keys(db,[object_key])
 
 
 def process_next_deletion(db=None, storage=None) -> bool:
@@ -29,7 +37,7 @@ def process_next_deletion(db=None, storage=None) -> bool:
             select(StorageDeletionJob)
             .where(StorageDeletionJob.status == "pending", StorageDeletionJob.next_attempt_at <= utcnow())
             .order_by(StorageDeletionJob.created_at.asc())
-            .with_for_update(skip_locked=True)
+            .with_for_update(skip_locked=supports_skip_locked(db))
             .limit(1)
         )
         if not job:
@@ -54,8 +62,26 @@ def process_next_deletion(db=None, storage=None) -> bool:
 
 
 def run_forever():
+    logging.basicConfig(level=logging.INFO)
+    from .retention import expire_due_media
+    from .worker import record_heartbeat
+
+    last_retention_check = 0.0
     while True:
-        if not process_next_deletion():
+        try:
+            now_mono = time.monotonic()
+            with SessionLocal() as retention_db:
+                record_heartbeat(retention_db, worker_id=CLEANUP_WORKER_ID, role="cleanup")
+                if now_mono - last_retention_check >= RETENTION_INTERVAL_SECONDS:
+                    expire_due_media(retention_db, utcnow())
+                    retention_db.commit()
+                    last_retention_check = now_mono
+            if not process_next_deletion():
+                time.sleep(get_settings().worker_poll_seconds)
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            logger.exception("cleanup worker loop failed; retrying after poll interval")
             time.sleep(get_settings().worker_poll_seconds)
 
 

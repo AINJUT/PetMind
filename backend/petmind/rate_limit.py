@@ -10,14 +10,23 @@ from .security import current_user, normalize_email
 
 
 class FixedWindowLimiter:
+    MAX_KEYS = 4096
+
     def __init__(self):
         self._events = defaultdict(deque)
         self._lock = threading.Lock()
+
+    def _evict_expired(self, now: float, window_seconds: int):
+        stale = [key for key, queue in self._events.items() if not queue or queue[-1] <= now - window_seconds]
+        for key in stale:
+            del self._events[key]
 
     def check(self, scope: str, identity: str, limit: int, window_seconds: int = 60):
         now = time.monotonic()
         key = "{}:{}".format(scope, identity)
         with self._lock:
+            if len(self._events) >= self.MAX_KEYS and key not in self._events:
+                self._evict_expired(now, window_seconds)
             events = self._events[key]
             while events and events[0] <= now - window_seconds:
                 events.popleft()
@@ -70,6 +79,12 @@ limiter = _build_limiter()
 
 
 def _client_ip(request: Request):
+    hops = get_settings().trusted_proxy_hops
+    if hops > 0:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if parts:
+            return parts[max(0, len(parts) - hops)]
     return request.client.host if request.client else "unknown"
 
 

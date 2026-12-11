@@ -27,6 +27,7 @@ class SessionTokensOut(BaseModel):
 class RegisterIn(BaseModel):
     email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
     password: str = Field(min_length=8, max_length=128)
+    invite_code: Optional[str] = Field(default=None,min_length=16,max_length=200)
 
 
 class LoginIn(RegisterIn):
@@ -104,6 +105,7 @@ class MediaReserveIn(BaseModel):
     content_type: Literal["image/jpeg", "image/png", "image/webp"]
     byte_size: int = Field(gt=0, le=8 * 1024 * 1024)
     sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    training_policy_version: Optional[Literal["pilot-training-v1"]] = None
     usage_scope: UsageScope = UsageScope.analysis_only
     consent_granted: Literal[True]
     policy_version: Literal["P0-2026-09", "vision-external-v1"]
@@ -111,6 +113,7 @@ class MediaReserveIn(BaseModel):
 
 
 class MediaOut(ORMModel):
+    expires_at: Optional[datetime] = None
     id: str
     cat_id: str
     object_key: str
@@ -131,6 +134,7 @@ class AnalysisCreate(BaseModel):
     cat_id: str
     media_id: str
     client_request_id: str = Field(min_length=8, max_length=100)
+    force_reanalysis: bool = Field(default=False,strict=True)
     demo_scenario: Optional[Literal["low", "medium", "high", "unable"]] = None
 
 
@@ -201,6 +205,12 @@ class FailureCode(str, Enum):
 
 
 class AnalysisOut(ORMModel):
+    image_expired: bool = False
+    records_expire_at: Optional[datetime] = None
+    deadline_at: Optional[datetime] = None
+    cache_source_id: Optional[str] = None
+    source_completed_at: Optional[datetime] = None
+    marker_rule_version: Optional[str] = None
     id: str
     cat_id: str
     media_id: str
@@ -297,6 +307,7 @@ class ProviderInputOut(BaseModel):
 
 
 class FeedbackIn(BaseModel):
+    understands_result: Optional[bool] = Field(default=None, strict=True)
     agreement: FeedbackAgreement
     vet_visit: VetVisit = VetVisit.undisclosed
     note: Optional[str] = Field(default=None, max_length=1000)
@@ -324,6 +335,7 @@ class TrendOut(BaseModel):
 
 
 class CapabilityOut(BaseModel):
+    browse_only: bool = False
     api_version: str
     environment: str
     provider: str

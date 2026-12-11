@@ -30,7 +30,9 @@ async def request_id_middleware(request: Request, call_next):
     started = time.monotonic()
     response = await call_next(request)
     response.headers["X-Request-Id"] = request_id
-    REQUESTS[(request.method, request.url.path, response.status_code)] += 1
+    route = request.scope.get("route")
+    path_label = getattr(route, "path", None) or "unmatched"
+    REQUESTS[(request.method, path_label, response.status_code)] += 1
     response.headers["Server-Timing"] = "app;dur={:.1f}".format((time.monotonic() - started) * 1000)
     return response
 

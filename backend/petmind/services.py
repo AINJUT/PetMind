@@ -3,11 +3,12 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from .ai import AnalysisProvider
 from .config import get_settings
+from .fgs_rubric import MARKER_VERSION
 from .models import Analysis, AnalysisConsent, AnalysisStatus, Cat, Feedback, FGSResult, MediaAsset, MediaStatus, User, new_id, utcnow
 from .security import hash_token
 from .schemas import AnalysisCreate, FeedbackIn, MediaReserveIn, ProviderResultIn
@@ -40,6 +41,10 @@ def owned_analysis(db: Session, user: User, analysis_id: str) -> Analysis:
 
 def reserve_media(db: Session, user: User, body: MediaReserveIn):
     owned_cat(db, user, body.cat_id)
+    if get_settings().pilot_enabled:
+        from .pilot_access import assert_pilot_access
+        assert_pilot_access(db,user,utcnow())
+        if body.usage_scope.value=='training_opt_in' and body.training_policy_version!='pilot-training-v1':raise HTTPException(409,'training_notice_required')
     if body.usage_scope.value == "training_opt_in" and not user.training_consent:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -58,7 +63,9 @@ def reserve_media(db: Session, user: User, body: MediaReserveIn):
         sha256=body.sha256.lower(),
         upload_token_hash=hash_token(raw_upload_token),
         usage_scope=body.usage_scope,
+        training_policy_version=body.training_policy_version,
     )
+    if get_settings().pilot_enabled:media.expires_at=utcnow()+timedelta(days=30)
     db.add(media)
     db.flush()
     db.add(AnalysisConsent(
@@ -79,19 +86,24 @@ def create_analysis(
     body: AnalysisCreate,
     provider: AnalysisProvider,
 ) -> Analysis:
+    # Serialize submissions per account before reading idempotency and consent.
+    db.execute(update(User).where(User.id==user.id).values(id=User.id))
     existing = db.scalar(
         select(Analysis)
         .options(selectinload(Analysis.fgs))
         .where(Analysis.user_id == user.id, Analysis.client_request_id == body.client_request_id)
     )
     if existing:
-        if existing.cat_id != body.cat_id or existing.media_id != body.media_id:
+        if existing.cat_id != body.cat_id or existing.media_id != body.media_id or existing.force_reanalysis != body.force_reanalysis:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="client_request_id reused with different input")
         return existing
+    if get_settings().local_browse_only:raise HTTPException(503,'local_browse_only')
     owned_cat(db, user, body.cat_id)
     media = owned_media(db, user, body.media_id)
     if media.cat_id != body.cat_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media belongs to another cat")
+    from .security import as_aware
+    if media.expires_at and as_aware(media.expires_at)<=utcnow():raise HTTPException(410,'image_expired')
     if media.status != MediaStatus.uploaded:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="media upload is not complete")
     consent = db.scalar(select(AnalysisConsent).where(
@@ -109,14 +121,40 @@ def create_analysis(
             raise HTTPException(status_code=503, detail="multimodal service is not configured")
         if consent.policy_version != "vision-external-v1":
             raise HTTPException(status_code=409, detail="external image processing consent is required")
+    if settings.pilot_enabled:
+        from .pilot_access import assert_pilot_access
+        assert_pilot_access(db,user,utcnow())
+    if settings.analysis_provider=='multimodal' and not body.force_reanalysis:
+        from .pilot_jobs import ACTIVE
+        pending=db.scalar(select(Analysis.id).join(MediaAsset,Analysis.media_id==MediaAsset.id).where(Analysis.user_id==user.id,Analysis.cat_id==body.cat_id,MediaAsset.sha256==media.sha256,Analysis.status.in_(ACTIVE),Analysis.request_model==settings.multimodal_model).limit(1))
+        if pending:raise HTTPException(409,'same_photo_analysis_pending')
+    reusable=None
+    if settings.analysis_provider=='multimodal' and not body.force_reanalysis:
+        from .pilot_jobs import find_reusable_result
+        reusable=find_reusable_result(db,user,body.cat_id,media.sha256,settings.multimodal_model,MARKER_VERSION,utcnow())
     analysis = Analysis(
         user_id=user.id,
         cat_id=body.cat_id,
         media_id=body.media_id,
         client_request_id=body.client_request_id,
+        force_reanalysis=body.force_reanalysis,
+        deadline_at=utcnow()+timedelta(seconds=120) if settings.analysis_provider=='multimodal' and reusable is None else None,
+        request_model=settings.multimodal_model if settings.analysis_provider=='multimodal' else None,
+        marker_rule_version=MARKER_VERSION if settings.analysis_provider=='multimodal' else None,
     )
+    if settings.pilot_enabled:
+        from .pilot_access import campaign
+        analysis.records_expire_at=as_aware(campaign(db).ends_at)+timedelta(days=90)
     db.add(analysis)
     db.flush()
+    if settings.pilot_enabled and reusable is None:
+        from .pilot_quota import reserve_quota
+        from .pilot_budget import reserve_budget
+        from .security import as_aware
+        if not settings.pilot_pricing_valid_until or as_aware(settings.pilot_pricing_valid_until)<=utcnow():
+            raise HTTPException(503,'pilot_pricing_not_verified')
+        reserve_quota(db,user,analysis.id,utcnow())
+        reserve_budget(db,analysis.id,settings.pilot_request_ceiling_cny,settings.pilot_pricing_version)
     consent.analysis_id = analysis.id
     consent.consumed_at = utcnow()
     settings = get_settings()
@@ -130,6 +168,11 @@ def create_analysis(
         analysis.provider = "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name
         analysis.provider_job_id = None
         analysis.status = AnalysisStatus.queued
+    if reusable is not None:
+        import copy
+        for key in ('observation','explanation','provider_trace_id','provider_job_id','model_version','contract_version','status','failure_code'):
+            setattr(analysis,key,copy.deepcopy(getattr(reusable,key)))
+        analysis.cache_source_id=reusable.id;analysis.source_completed_at=reusable.completed_at;analysis.completed_at=utcnow()
     db.commit()
     return owned_analysis(db, user, analysis.id)
 
@@ -160,6 +203,10 @@ def apply_provider_result(db: Session, analysis: Analysis, body: ProviderResultI
 def save_feedback(db: Session, analysis: Analysis, body: FeedbackIn) -> Feedback:
     if analysis.status not in (AnalysisStatus.succeeded, AnalysisStatus.unable):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="feedback requires a completed observation")
+    if body.understands_result is not None:
+        from .models import PilotInvite
+        invite=db.scalar(select(PilotInvite).where(PilotInvite.user_id==analysis.user_id))
+        if invite:invite.understands_result=body.understands_result
     if analysis.feedback:
         for key, value in body.model_dump().items():
             setattr(analysis.feedback, key, value)

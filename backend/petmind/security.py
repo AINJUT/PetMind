@@ -18,6 +18,7 @@ from .models import Session, User, UserKind, utcnow
 
 bearer = HTTPBearer(auto_error=False)
 PASSWORD_ITERATIONS = 310_000
+LAST_USED_TOUCH_INTERVAL = timedelta(minutes=5)
 
 
 @dataclass
@@ -112,8 +113,9 @@ def current_auth(
     user = db.get(User, auth_session.user_id)
     if not user or user.deleted_at:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="account is unavailable")
-    auth_session.last_used_at = now
-    db.commit()
+    if not auth_session.last_used_at or (now - as_aware(auth_session.last_used_at)) >= LAST_USED_TOUCH_INTERVAL:
+        auth_session.last_used_at = now
+        db.commit()
     return AuthContext(user=user, session=auth_session)
 
 

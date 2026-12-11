@@ -19,7 +19,7 @@ def preview_capability():
     path = get_settings().landmark_checkpoint_path
     available = bool(path and Path(path).is_file()
                      and importlib.util.find_spec('torch') and importlib.util.find_spec('torchvision'))
-    return {'available': available, 'input': 'manual_face_box', 'landmark_count': 48,
+    return {'available': available, 'input': 'automatic_from_observation', 'legacy_manual_input': True, 'landmark_count': 48,
             'health_scoring': False}
 
 

@@ -11,7 +11,8 @@ config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
 configured_url = config.get_main_option("sqlalchemy.url")
-environment_url = os.getenv("PETMIND_DATABASE_URL")
+from petmind.config import get_settings
+environment_url = os.getenv("PETMIND_DATABASE_URL") or get_settings().database_url
 if environment_url and configured_url == "sqlite:///petmind.db":
     config.set_main_option("sqlalchemy.url", environment_url)
 target_metadata = Base.metadata

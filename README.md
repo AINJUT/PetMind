@@ -1,3 +1,5 @@
+> 2026-11-01 已冻结 [私邀试用 MVP v1.0](docs/superpowers/specs/2026-11-01-petmind-private-pilot-design.md)，开发与验收按 [实施清单](docs/superpowers/plans/2026-11-01-petmind-private-pilot.md) 推进。该文档描述目标，不代表所有控制功能已经完成。
+
 > 核心 MVP、唯一 P0：**识别猫咪痛苦程度**。猫脸检测、关键点及情绪观察均为辅助能力；检测准确率不代表痛苦程度评估准确率。后续以 [核心 MVP 与优先级](docs/mvp-priority.md) 为准。
 
 > 2026-10-19 更新：已接入自动猫脸框选、区域放大对照和新版 48 点模型。默认使用 `artifacts/catflw/multiscale/best.pt`。见 [实测报告](docs/landmark-upgrade-2026-10-19.md)。
@@ -6,7 +8,34 @@
 
 当前核心提供 DeepSeek 结构化面部疼痛观察、无法判断、独立人工FGS复核与模型/人工记录分离；另有参考一致性评测入口。猫脸48点定位为辅助能力。系统提供 AI 辅助评估，不承诺已可靠识别真实痛苦程度；临床验证不作为功能 MVP 上线前置条件。详见 [痛苦程度 MVP 实施状态](docs/pain-mvp-2026-10-27.md)。原始交互原型仍明确使用演示数据。
 
-## 启动真实观察
+## dev 主应用入口（2026-11-01）
+
+核心开发与用户流程统一在 dev 完整应用：页面 http://127.0.0.1:5173 ，API http://127.0.0.1:8000 。DeepSeek 图片接口、上传授权、任务Worker、数据库历史和模型JSON导出共用这条主流程。
+
+已有 `backend/.venv-vision` 及配置后，在仓库根目录运行：
+
+```sh
+sh start-dev.sh
+```
+
+该命令先检查端口与SQLite配置、执行迁移，再启动主应用网页、API、观察Worker和照片清理Worker。按Ctrl+C会停止本次启动的全部服务。端口被占用时直接报告，不终止其他进程。
+
+```sh
+# 仅浏览账户与历史，不运行观察及清理Worker
+sh start-dev.sh --browse-only
+# 检查服务启动并自动停止，仍会短暂运行Worker，请仅用于无待处理任务的测试数据库
+sh start-dev.sh --smoke
+# 使用自定义端口，页面自动连接对应API
+sh start-dev.sh --web-port 5175 --api-port 8002
+```
+
+主应用用于账户、猫咪档案和后台历史；5174研究页用于独立人工复核及浏览器记录，两套历史不混用。启动服务不会提交新的模型请求，但观察Worker会处理已接收的排队任务，清理Worker会执行已授权的数据生命周期任务。
+
+内存限流用于本机单进程开发，生产与多实例部署继续使用Redis。首次安装、数据库迁移及依赖见后台说明；DeepSeek协议与密钥配置见 `backend/docs/multimodal-observation.md`。复制代码不包含本机密钥和权重。
+
+本地研究观察页与训练工具使用独立研究环境和可选入口，不将研究页的浏览器记录冒充后台历史。
+
+## 可选的本地研究观察
 
 本工作树已安装独立 ARM64 `.venv` 并完成关键点训练。在项目目录执行：
 
@@ -107,3 +136,41 @@ git diff --check
 ## 猫咪照片观察与微信小程序
 
 在项目根目录导入微信开发者工具。运行 `scripts/cat-preview` 启动本地网页和识别服务。通过 `PETMIND_VISION_PYTHON` 指定已安装视觉依赖的 Python。模型、训练和评估报告位于 `research/coco-v1/`。[照片观察说明](research/coco-v1/web/README.md)
+## 本机 MySQL（2026-11-02）
+
+开发数据库已配置为 `127.0.0.1:3306/petmind`，连接凭据仅保存在被 Git 忽略的 `backend/.env`。应用、Worker 和 Alembic 从 `backend` 目录启动，使用同一配置。
+
+```sh
+cd backend
+.venv-vision/bin/python -m pip install -r requirements.txt
+.venv-vision/bin/alembic upgrade head
+```
+
+当前本机 MySQL 5.7.26 已实际迁移至 `0010`，19 张表；使用 utf8mb4。5.7 的任务队列采用阻塞行锁，MySQL 8.0.1 及以上使用 SKIP LOCKED。迁移 0010 补齐 MySQL 原生枚举中的 dispatching/cancelled 状态。
+
+已验证真实 MySQL 的中文/emoji、JSON、任务状态及行锁读写，验证事务已回滚。既有 SQLite 文件保留，历史数据尚未导入新 MySQL；旧服务进程需重启才能读取新配置。
+
+## 测试阶段数据库（2026-11-03）
+
+按当前约定，本机测试使用 SQLite：`backend/.env` 中 `PETMIND_DATABASE_URL=sqlite:///./petmind.db`，从 `backend` 目录启动服务。原 MySQL 数据库保留，暂不使用；上节记录的是此前验证结果。自动化测试继续使用独立的 `petmind-test.db`。
+
+本机研究观察页面报 `Failed to fetch` 时，先确认 `5174` 服务正在运行。可使用 `PETMIND_PYTHON=/absolute/path/to/python sh start-local.sh` 复用已有研究环境。启动成功后点击页面“刷新状态”；该入口与 SQLite 账户数据库无关。不要因连接中断连续提交外部模型请求，服务商可能已接收上一请求。
+
+## 指定照片的单次验收
+
+为避免一次启动处理整条队列，Worker支持只执行一个指定任务一次：
+
+```sh
+cd backend
+.venv-vision/bin/python -m petmind.worker --analysis-id TASK_UUID
+```
+
+任务不存在、尚未到执行时间或已经终结时直接退出，不会改为处理另一张照片。常规后台Worker模式保持独立。
+
+`scripts/verify_observation_once.py` 可在独立临时SQLite库验证上传、幂等提交、指定任务单次执行、历史、导出、反馈及删除。默认只准备照片摘要，不发请求：
+
+```sh
+backend/.venv-vision/bin/python scripts/verify_observation_once.py --image /absolute/path/cat.png
+```
+
+只有明确批准这张照片的外部处理后，才加 `--run --expected-sha256 PHOTO_SHA256`。运行前核对哈希，并限制为已配置的官方DeepSeek HTTPS地址。脚本不自动重试付费请求，不使用真实账户的历史，不将输出当作人工真值。若服务错误或合理拒判，保留真实状态，不补造分数。

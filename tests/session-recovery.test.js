@@ -114,3 +114,10 @@ test('refresh can be attempted again after a temporary failure', async () => {
   assert.equal(api.tokens.access_token, 'renewed-access');
   assert.equal(attempts, 2);
 });
+
+test('network failure gives a useful message without retrying paid submission or clearing the account',async()=>{
+ let calls=0;
+ const {api,storage}=client(async()=>{calls++;throw new TypeError('Failed to fetch');});
+ await assert.rejects(api.request('/api/v1/analyses',{method:'POST',body:'{}'}),e=>e.status===0&&e.detail==='network_unreachable'&&e.message.includes('未自动重试'));
+ assert.equal(calls,1);assert.equal(JSON.parse(storage.get('petmind-session-v1')).access_token,original.access_token);
+});
