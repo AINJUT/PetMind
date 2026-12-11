@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "model_version": "pain-v3-dinov2_s_reg4-effnetv2_s-ensemble",
+  "dataset_version": "cat-pain-coco-v1-family-grouped",
+  "models": [
+    {
+      "name": "pain_v3_dinov2_s_reg4",
+      "path": "pain_v3_dinov2_s_reg4_fp16.pt",
+      "format": "torchscript",
+      "weight": 0.85,
+      "input_size": 252,
+      "mean": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "std": [
+        0.229,
+        0.224,
+        0.225
+      ],
+      "tta_flip": true,
+      "uses_geom": true,
+      "size_mb": 42.74
+    },
+    {
+      "name": "pain_v3_effnetv2_s",
+      "path": "pain_v3_effnetv2_s_fp16.pt",
+      "format": "torchscript",
+      "weight": 0.15,
+      "input_size": 256,
+      "mean": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "std": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "tta_flip": true,
+      "uses_geom": true,
+      "size_mb": 42.21
+    }
+  ],
+  "calibration": {
+    "method": "platt",
+    "a": 1.367329,
+    "b": -1.369983
+  },
+  "decision_threshold": 0.2,
+  "risk_thresholds": {
+    "low_max": 0.13,
+    "medium_max": 0.603
+  },
+  "abstain_band": {
+    "enabled": true,
+    "min_margin": 0.06,
+    "max_model_disagreement": 0.25
+  },
+  "metrics_split": "holdout_ssd_leak_free_n401",
+  "metrics": {
+    "roc_auc": 0.8992,
+    "pr_auc": 0.70689,
+    "accuracy": 0.86783,
+    "balanced_accuracy": 0.82593,
+    "pain_f1": 0.58268,
+    "brier": 0.06151,
+    "selective_85_accuracy": 0.90909,
+    "selective_90_accuracy": 0.90305,
+    "abstain_band_coverage": 0.8304,
+    "abstain_band_accuracy": 0.93994
+  },
+  "oof_metrics_summary": {
+    "n_matched": 1643,
+    "n_total_gt": 1643,
+    "threshold": 0.2,
+    "roc_auc": 0.88557,
+    "pr_auc": 0.58094,
+    "accuracy": 0.85697,
+    "balanced_accuracy": 0.80975,
+    "pain_recall": 0.74641,
+    "pain_precision": 0.46154,
+    "pain_f1": 0.57038,
+    "no_pain_recall": 0.87308,
+    "brier": 0.07553,
+    "confusion": {
+      "tn": 1252,
+      "fp": 182,
+      "fn": 53,
+      "tp": 156
+    },
+    "selective_85": {
+      "coverage": 0.8503,
+      "kept": 1397,
+      "accuracy": 0.88404,
+      "balanced_accuracy": 0.8475
+    },
+    "selective_90": {
+      "coverage": 0.9002,
+      "kept": 1479,
+      "accuracy": 0.87762,
+      "balanced_accuracy": 0.83686
+    },
+    "e2e_all_gt": {
+      "missed_pain": 0,
+      "missed_no_pain": 0,
+      "extra_predicted_pain": 0,
+      "accuracy": 0.85697,
+      "balanced_accuracy": 0.80975,
+      "pain_recall": 0.74641,
+      "pain_precision": 0.46154,
+      "pain_f1": 0.57038,
+      "no_pain_recall": 0.87308
+    },
+    "abstain_band_eval": {
+      "coverage": 0.8466,
+      "abstained": 252,
+      "kept": 1391,
+      "accuracy": 0.90367,
+      "balanced_accuracy": 0.81434,
+      "pain_recall": 0.7029,
+      "pain_precision": 0.51053,
+      "pain_f1": 0.59146
+    },
+    "group_bootstrap_ci95": {
+      "groups": 270,
+      "roc_auc": [
+        0.8614,
+        0.9082
+      ],
+      "pr_auc": [
+        0.5146,
+        0.6516
+      ],
+      "balanced_accuracy": [
+        0.7807,
+        0.8392
+      ]
+    }
+  }
+}
