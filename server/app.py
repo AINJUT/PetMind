@@ -10,7 +10,7 @@ import warnings
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -151,9 +151,20 @@ def create_app(checkpoint=None):
         return assess(observation)
 
     # A fixed list avoids exposing checkpoints, labels, virtualenv, or repository files.
-    assets = {'/review':'artifacts/face-box-review.html', '/':'observation.html', '/demo':'research-demo.html', '/observe':'observation.html', '/observation.html':'observation.html',
-              '/index.html':'observation.html', '/app.js':'app.js', '/research-demo.js':'research-demo.js', '/style.css':'style.css',
-              '/observation.js':'observation.js', '/observation.css':'observation.css'}
+    # `/` is the single product app; research tools live under /research/ only.
+    assets = {
+        '/': 'index.html', '/index.html': 'index.html',
+        '/app.js': 'app.js', '/ui-kit.js': 'ui-kit.js', '/api-client.js': 'api-client.js', '/face-box.js': 'face-box.js',
+        '/style.css': 'style.css', '/design-tokens.css': 'design-tokens.css',
+        '/research/observation': 'observation.html', '/research/observation.js': 'observation.js', '/research/observation.css': 'observation.css',
+        '/research/demo': 'research-demo.html', '/research/research-demo.js': 'research-demo.js', '/research/style.css': 'research-legacy.css',
+        '/research/preview': 'design-preview.html', '/research/ui-kit.js': 'ui-kit.js', '/research/assets/brand/logo-mark.svg': 'assets/brand/logo-mark.svg',
+        '/research/review': 'artifacts/face-box-review.html',
+    }
+    # Old research URLs keep working, but only as redirects into /research/.
+    moved = {'/observe': '/research/observation', '/observation.html': '/research/observation', '/demo': '/research/demo',
+             '/review': '/research/review', '/design-preview.html': '/research/preview'}
+
     def asset_endpoint(filename):
         def serve():
             path = ROOT / filename
@@ -161,8 +172,16 @@ def create_app(checkpoint=None):
                 raise HTTPException(404, '页面尚未生成')
             return FileResponse(path)
         return serve
+
+    def redirect_endpoint(target):
+        def move():
+            return RedirectResponse(target, status_code=307)
+        return move
+
     for route, filename in assets.items():
         app.add_api_route(route, asset_endpoint(filename), methods=['GET'], include_in_schema=False)
+    for route, target in moved.items():
+        app.add_api_route(route, redirect_endpoint(target), methods=['GET'], include_in_schema=False)
     return app
 
 

@@ -1,9 +1,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const UI=require('../ui-kit.js');
 function setup(){
  const nodes=Object.fromEntries(['#app','#modal-root','#model-export-json','#close-export','#download-export'].map(k=>[k,{innerHTML:'',value:''}]));
  let resolveExport,downloads=0;
  const response=new Promise(resolve=>resolveExport=resolve);
- const context={document:{querySelector:s=>nodes[s]||null,querySelectorAll:()=>[],createElement:()=>({click(){downloads++;}})},
+ const context={window:{PetMindUI:UI},document:{querySelector:s=>nodes[s]||null,querySelectorAll:()=>[],createElement:()=>({click(){downloads++;}})},
  PetMindAPI:class{constructor(){this.tokens={user_id:'A'};}ensureSession(){return new Promise(()=>{});}exportObservation(){return response;}},
  URL:{createObjectURL:()=>'',revokeObjectURL(){}},Blob:class{},scrollTo(){},setTimeout(){}};
  vm.createContext(context);vm.runInContext(fs.readFileSync('app.js','utf8')+'\nglobalThis.probe={api,exportModelObservation,setup:()=>{result={id:"record-A"};state.cat={id:"cat-A"};page="result";}};',context);

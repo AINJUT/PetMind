@@ -18,7 +18,7 @@ function loadApp() {
     scrollTo() {}, setTimeout() {},
   };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { pmDimensions, pmSettingsPage, pmTraceFooter, pmHistoryList, setRecords: value => { state.records = value; } };", context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { pmDimensions, pmMePage, pmTraceFooter, pmHistoryList, setRecords: value => { state.records = value; } };", context);
   return context.probe;
 }
 
@@ -85,8 +85,8 @@ test("toast styles hide the element when it is idle or empty", () => {
   assert.match(css, /#toast\.show:not\(:empty\) \{[^}]*visibility: visible;/);
 });
 
-test("settings renders a single guest account card", () => {
-  const html = loadApp().pmSettingsPage();
+test("我的 renders a single guest account card", () => {
+  const html = loadApp().pmMePage();
   assert.equal((html.match(/id="auth"/g) || []).length, 1);
   assert.equal((html.match(/升级为邮箱账户/g) || []).length, 1);
   assert.match(html, /游客账户/);
@@ -105,9 +105,17 @@ test("traceability footer shows short record id and keeps demo identifiers user-
 
 test("home recent rows have one open affordance while history keeps inline expansion", () => {
   const probe = loadApp();
-  probe.setRecords([{ id: "r1", date: "2026-12-11T05:00:00Z", status: "succeeded", risk: "low", quality: 94, simulated: true, scores: [0, 0, 0, 0, 1] }]);
+  probe.setRecords([{ id: "r1", date: new Date().toISOString(), status: "succeeded", risk: "low", quality: 94, simulated: false, scores: [0, 0, 0, 0, 1] }]);
   const home = probe.pmHistoryList(false, 3);
   assert.doesNotMatch(home, /data-history-toggle/);
   assert.match(home, /data-record="r1"/);
   assert.match(probe.pmHistoryList(true), /data-history-toggle/);
+});
+
+test("demo rows never expose per-unit scores in history", () => {
+  const probe = loadApp();
+  probe.setRecords([{ id: "d1", date: new Date().toISOString(), status: "succeeded", risk: "high", quality: 94, simulated: true, scores: [2, 2, 2, 2, 2] }]);
+  const html = probe.pmHistoryList(true);
+  assert.match(html, /演示记录/);
+  assert.doesNotMatch(html, /pm-mini-score|较高风险/);
 });

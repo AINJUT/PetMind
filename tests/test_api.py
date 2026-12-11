@@ -121,15 +121,26 @@ def test_auto_detection_uses_original_pixel_box(monkeypatch):
     assert len(result.json()['landmarks'])==48
 
 
-def test_home_uses_real_observation_and_demo_is_separate(tmp_path):
+def test_root_serves_the_unified_app_and_research_tools_live_under_research(tmp_path):
     c=client(tmp_path)
     for route in ('/', '/index.html'):
         page=c.get(route)
         assert page.status_code==200
-        assert 'observation.js' in page.text
-        assert 'src="app.js"' not in page.text
-    assert 'src="research-demo.js"' in c.get('/demo').text
-    assert c.get('/research-demo.js').status_code == 200
+        assert 'src="app.js"' in page.text
+        assert 'src="ui-kit.js"' in page.text
+        assert 'observation.js' not in page.text
+    for asset in ('/app.js', '/ui-kit.js', '/api-client.js', '/face-box.js', '/style.css', '/design-tokens.css'):
+        assert c.get(asset).status_code == 200, asset
+    observation=c.get('/research/observation')
+    assert observation.status_code==200 and 'observation.js' in observation.text
+    assert c.get('/research/observation.js').status_code == 200
+    assert 'src="research-demo.js"' in c.get('/research/demo').text
+    assert c.get('/research/research-demo.js').status_code == 200
+    assert c.get('/research/style.css').status_code == 200
+    assert c.get('/research/preview').status_code == 200
+    for old, target in (('/observe', '/research/observation'), ('/demo', '/research/demo')):
+        moved=c.get(old, follow_redirects=False)
+        assert moved.status_code == 307 and moved.headers['location'] == target
     assert 'href="/demo"' in c.get('/observe').text
 
 
