@@ -5,7 +5,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT=Path(__file__).resolve().parents[1]
-ASSETS={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/api-client.js':'api-client.js','/face-box.js':'face-box.js','/style.css':'style.css'}
+ASSETS={
+    '/':'index.html','/index.html':'index.html','/app.js':'app.js',
+    '/api-client.js':'api-client.js','/face-box.js':'face-box.js',
+    '/ui-kit.js':'ui-kit.js','/style.css':'style.css','/design-tokens.css':'design-tokens.css',
+}
 
 
 def make_handler(api_port):

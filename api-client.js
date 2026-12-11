@@ -14,7 +14,7 @@
     }
     readTokens() { try { return JSON.parse(localStorage.getItem(TOKEN_KEY)) || null; } catch (_) { return null; } }
     saveTokens(tokens) { this.tokens = tokens; tokens ? localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens)) : localStorage.removeItem(TOKEN_KEY); }
-    async ensureSession() {
+    async ensureSession({ createGuest = true } = {}) {
       if (this.tokens?.access_token) {
         try { await this.request("/api/v1/cats", {}, false); return this.tokens; }
         catch (error) { if (error.status !== 401) throw error; }
@@ -27,8 +27,8 @@
           this.saveTokens(null);
         }
       }
-      const tokens = await this.request("/api/v1/sessions/guest", { method: "POST" }, false);
-      this.saveTokens(tokens); return tokens;
+      if (!createGuest) return null;
+      return this.guest();
     }
     async refresh() {
       if (this.refreshPromise) return this.refreshPromise;
@@ -72,6 +72,11 @@
       return response.status === 204 ? null : responseType === "blob" ? response.blob() : response.json();
     }
     cats() { return this.request("/api/v1/cats"); }
+    async guest() {
+      const tokens = await this.request("/api/v1/sessions/guest", { method: "POST" }, false);
+      this.saveTokens(tokens);
+      return tokens;
+    }
     getCat(id) { return this.request(`/api/v1/cats/${id}`); }
     capabilities() { return this.request("/api/v1/capabilities", {}, false); }
     normalizeCat(body) {
@@ -123,6 +128,35 @@
     async deleteAnalysis(item) {
       await this.request(`/api/v1/analyses/${item.id}`, { method: "DELETE" });
       // The backend transaction queues both the original and training copies.
+    }
+    reserveMedia(file, catId, externalProcessing = false, trainingAllowed = false) {
+      return this.createReservation(file, catId, externalProcessing, trainingAllowed);
+    }
+    async createReservation(file, catId, externalProcessing = false, trainingAllowed = false) {
+      const bytes = await file.arrayBuffer();
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+      return this.request("/api/v1/media/reservations", { method: "POST", body: JSON.stringify({
+        cat_id: catId, content_type: file.type || "image/jpeg", byte_size: file.size, sha256,
+        usage_scope: trainingAllowed ? "training_opt_in" : "analysis_only",
+        training_policy_version: trainingAllowed ? "pilot-training-v1" : undefined,
+        consent_granted: true,
+        policy_version: externalProcessing ? "vision-external-v1" : "P0-2026-09",
+        consent_source: "web",
+      }) });
+    }
+    async uploadReservedMedia(media, file) {
+      const upload = await fetch(media.upload.url, {
+        method: media.upload.method, headers: new Headers(media.upload.headers || {}), body: file,
+      });
+      if (!upload.ok) throw new APIError("照片上传失败", upload.status, await upload.text());
+      return this.request("/api/v1/media/" + media.id + "/complete", { method: "POST" });
+    }
+    submitAnalysis({ catId, mediaId, scenario, forceReanalysis = false }) {
+      const payload = { cat_id: catId, media_id: mediaId, client_request_id: crypto.randomUUID() };
+      if (forceReanalysis) payload.force_reanalysis = true;
+      if (scenario) payload.demo_scenario = scenario;
+      return this.request("/api/v1/analyses", { method: "POST", body: JSON.stringify(payload) });
     }
     deleteMedia(id) { return this.request(`/api/v1/media/${id}`, { method: "DELETE" }); }
     async uploadMedia(file, catId, externalProcessing = false, trainingAllowed = false) {
