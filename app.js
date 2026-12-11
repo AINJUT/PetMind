@@ -134,13 +134,35 @@ function pmRecord(raw) {
   return Object.assign(recordFrom(raw), {raw,units:raw.fgs?.units || null,fgs:raw.fgs || null,pain_score:raw.pain_score ?? null,completed_at:raw.completed_at ?? null});
 }
 function pmTop(title, subtitle = "", actions = "") {
-  return `<header class="pm-topbar"><div><h1 class="pm-topbar__title">${title}</h1></div><div class="pm-topbar__actions">${actions}</div></header><div class="pm-page-head"><h1>${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ""}</div>`;
+  // The compact bar carries brand + cat context on mobile; the page heading is the single <h1>.
+  const mark = pmUI?.logo ? pmUI.logo({size:28,className:"pm-topbar__mark"}) : "";
+  const context = state.cat && !profileNew ? `<span class="pm-topbar__ctx">${esc(state.cat.name)}</span>` : "";
+  return `<header class="pm-topbar"><div class="pm-topbar__brand">${mark}<span class="pm-topbar__title">PetMind</span>${context}</div><div class="pm-topbar__actions">${actions}</div></header><div class="pm-page-head"><h1>${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ""}</div>`;
+}
+function pmIcon(name, size = 20) { return pmUI?.icon ? pmUI.icon(name,{size}) : ""; }
+function pmEmpty(title, body, cta = "", compact = false) {
+  const art = pmUI?.illustration ? pmUI.illustration("empty") : "";
+  return `<div class="pm-empty${compact ? " pm-empty--compact" : ""}">${art}<h3>${title}</h3><p>${body}</p>${cta}</div>`;
+}
+// Simulated contract-demo records must never read like a clinical risk level.
+function pmRecordBadge(row) {
+  if (row.simulated) return `<span class="pm-pill pm-pill--sample">演示记录</span>`;
+  if (!["succeeded","unable"].includes(row.status)) return `<span class="pm-pill pm-pill--outline">${esc(analysisStatusLabels[row.status] || "等待结果")}</span>`;
+  return pmUI?.riskBadge ? pmUI.riskBadge(pmRisk(row.risk)) : esc(recordLabel(row));
+}
+function pmTrendEmptyReason(days) {
+  const real = state.records.some(row => !row.simulated && row.status === "succeeded");
+  const demo = state.records.some(row => row.simulated);
+  const cta = `<button class="pm-btn pm-btn--secondary pm-btn--sm" data-go="capture">${pmIcon("camera",18)}开始观察</button>`;
+  if (real) return {title:`近 ${days} 日暂无可绘制记录`,body:"可切换到更长的时间范围，或在相近光线下继续定期观察。",cta};
+  if (demo) return {title:"演示记录不计入趋势",body:"当前为流程演示模式。演示结果不会进入疼痛风险趋势与个体基线，以免被误读为真实健康变化。",cta:""};
+  return {title:"还没有可绘制的观察",body:"完成第一次健康观察后，这里会显示连续变化曲线。",cta};
 }
 function pmAvatar(cat, size = "lg") {
   return pmUI?.avatar ? pmUI.avatar({coat: cat?.coat_color || "ginger", size, name: cat?.name || "猫"}) : `<span class="pm-avatar pm-avatar--${size}">${esc(cat?.name?.slice(0,1) || "猫")}</span>`;
 }
 function pmCats() {
-  return `<div class="pm-cat-switcher" aria-label="切换猫咪">${state.cats.map(cat => `<button class="pm-cat-chip ${cat.id === state.cat?.id ? "is-active" : ""}" data-cat="${esc(cat.id)}">${pmAvatar(cat,"sm")}<span>${esc(cat.name)}</span></button>`).join("")}<button class="pm-cat-chip pm-cat-chip--add" data-go="new-cat" aria-label="新增猫咪">＋</button></div>`;
+  return `<div class="pm-cat-switcher" aria-label="切换猫咪">${state.cats.map(cat => `<button class="pm-cat-chip ${cat.id === state.cat?.id ? "is-active" : ""}" data-cat="${esc(cat.id)}">${pmAvatar(cat,"sm")}<span>${esc(cat.name)}</span></button>`).join("")}<button class="pm-cat-chip pm-cat-chip--add" data-go="new-cat" aria-label="新增猫咪"><span class="pm-avatar pm-avatar--sm">${pmIcon("plus",22) || "＋"}</span><span>添加</span></button></div>`;
 }
 function pmDimensions(checks = {}) {
   const names = pmUI?.QUALITY_DIMS ? Object.keys(pmUI.QUALITY_DIMS) : ["face_present","face_angle","blur","brightness","occlusion","eyes_visible","ears_visible","muzzle_visible"];
@@ -217,13 +239,22 @@ go = function (target) {
 
 function pmHome() {
   const summary = state.summary || {};
+  const latest = summary.latest_analysis || null;
   const today = summary.observed_today;
-  const risk = pmRisk(summary.today_risk_level || summary.latest_analysis?.risk_level);
-  const values = (summary.recent_7d_points || []).map(point => Number(point.pain_score ?? point.value ?? 0));
-  const spark = pmUI?.sparkline ? pmUI.sparkline(values,{width:260,height:64,label:"近 7 日观察趋势"}) : "";
-  const status = today ? `今日疼痛风险：${pmUI?.riskBadge ? pmUI.riskBadge(risk) : esc(risk)}<br>最近分析时间：${pmDate(summary.latest_observation_at)}` : "今天还没有进行健康观察。";
+  const demoLatest = Boolean(latest?.simulated);
+  const risk = pmRisk(summary.today_risk_level || latest?.risk_level);
+  const values = (summary.recent_7d_points || []).map(point => Number(point.pain_score ?? point.value)).filter(Number.isFinite);
+  const spark = values.length && pmUI?.sparkline ? pmUI.sparkline(values,{width:260,height:64,label:"近 7 日观察趋势"}) : "";
+  const lastTime = `最近分析时间：${pmDate(summary.latest_observation_at)}`;
+  let eyebrow = "今日观察", headline = "今天还没有进行健康观察。", line = "拍一张清晰的正脸照，大约 1 分钟即可完成。";
+  if (!state.cat) { eyebrow = "开始之前"; headline = "先创建一份猫咪档案"; line = "档案用于组织属于这只猫咪的观察记录。"; }
+  else if (today && demoLatest) { eyebrow = "今日观察 · 流程演示"; headline = "最近一次为演示记录"; line = `演示数据不生成疼痛风险结论。${lastTime}`; }
+  else if (today) { eyebrow = "今日疼痛风险"; headline = pmUI?.riskBadge ? pmUI.riskBadge(risk,{large:true}) : esc(recordLabel({risk})); line = lastTime; }
+  const quality = latest?.quality_score;
+  const fact = (label,value,unit = "") => `<div class="pm-fact"><span class="pm-fact__label">${label}</span><strong class="pm-fact__value pm-num">${value}${unit ? `<em>${unit}</em>` : ""}</strong></div>`;
+  const empty = pmTrendEmptyReason(7);
   return pmTop("健康概览",state.cat ? `今天也陪 ${esc(state.cat.name)} 好好观察。` : "先创建一份猫咪档案。") +
-    `<div class="pm-stack pm-stack--lg">${pmCats()}<section class="pm-today"><div class="pm-today__cat">${pmAvatar(state.cat,"xl")}</div><div class="pm-today__name">${esc(state.cat?.name || "你的猫咪")}</div><div class="pm-today__meta">${esc(state.cat?.breed || "待完善品种")}</div><div class="pm-today__status">${status}</div><button class="pm-btn pm-btn--primary pm-btn--hero" data-go="scan">开始观察</button><div class="pm-today__facts"><div class="pm-fact"><span>累计观察</span><strong class="pm-num">${summary.total_observations || 0}</strong></div><div class="pm-fact"><span>近 7 日</span><strong class="pm-num">${summary.observed_days_last_7 || 0} 天</strong></div></div></section><section class="pm-card"><div class="pm-card__head"><div><h2 class="pm-card__title">最近 7 日趋势</h2><p class="pm-card__sub">连续观察比单次结果更有参考价值</p></div><button class="pm-link" data-go="trend">查看详情</button></div><div class="pm-spark">${spark || "暂无足够记录"}</div></section><section class="pm-card"><div class="pm-card__head"><h2 class="pm-card__title">最近观察</h2><button class="pm-link" data-go="history">全部记录</button></div>${pmHistoryList(false)}</section></div>`;
+    `<div class="pm-stack pm-stack--lg">${pmCats()}<section class="pm-today"><div class="pm-today__main"><div class="pm-today__cat">${pmAvatar(state.cat,"lg")}<div><div class="pm-today__name">${esc(state.cat?.name || "你的猫咪")}</div><div class="pm-today__meta">${esc([state.cat?.breed || "待完善品种",state.cat?.coat_color,({short:"短毛",long:"长毛"})[state.cat?.coat_length]].filter(Boolean).join(" · "))}</div></div></div><div class="pm-today__status"><span class="pm-eyebrow">${eyebrow}</span><div class="pm-today__headline">${headline}</div><p class="pm-today__line">${line}</p></div></div><div class="pm-today__side"><div class="pm-today__facts">${fact("累计观察",summary.total_observations || 0,"次")}${fact("近 7 日",summary.observed_days_last_7 || 0,"天")}${fact("最近质量",quality == null || demoLatest ? "—" : quality,quality == null || demoLatest ? "" : "/100")}</div><button class="pm-btn pm-btn--primary pm-btn--hero pm-btn--block" data-go="scan">${pmIcon("camera",22)}开始观察</button></div></section><div class="pm-home-grid"><section class="pm-card"><div class="pm-card__head"><div><h2 class="pm-card__title">最近 7 日趋势</h2><p class="pm-card__sub">连续观察比单次结果更有参考价值</p></div><button class="pm-link" data-go="trend">查看详情${pmIcon("chevronRight",16)}</button></div>${spark ? `<div class="pm-spark">${spark}</div>` : pmEmpty(empty.title,empty.body,"",true)}</section><section class="pm-card"><div class="pm-card__head"><h2 class="pm-card__title">最近观察</h2><button class="pm-link" data-go="history">全部记录${pmIcon("chevronRight",16)}</button></div>${pmHistoryList(false,3)}</section></div></div>`;
 }
 function pmProfile() {
   const cat = profileNew ? {} : state.cat || {};
@@ -237,7 +268,7 @@ function pmCapture() {
   const photoMarkup = pmCameraStream ? `<video id="camera-preview" autoplay muted playsinline></video>` : photo ? `<img src="${esc(photo)}" alt="待分析猫咪照片">` : "";
   const finder = pmUI?.captureViewfinder ? pmUI.captureViewfinder({checks:pmCaptureChecks,photo:photoMarkup,hint:"让猫咪正脸、双耳、双眼与口鼻清晰入镜。"}) : `<div class="pm-capture">${photoMarkup}</div>`;
   return pmTop("开始健康观察",`为 ${esc(state.cat.name)} 拍一张清晰的猫脸照片。`) +
-    `<div class="pm-stack pm-stack--lg">${pmCats()}<section class="pm-card pm-card--flat">${finder}<div class="pm-shutter-row"><button class="pm-btn pm-btn--secondary" id="start-camera">打开相机</button>${pmCameraStream ? `<button class="pm-shutter is-ready" id="take-camera-photo" aria-label="拍照"></button>` : ""}<label class="pm-btn pm-btn--tonal" for="photo">上传照片</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><p class="pm-hint">支持 JPG / PNG / WEBP，最大 8MB。系统会自动完成质量检查与猫脸定位。</p></section>${photo ? `<section class="pm-card pm-stack"><div class="pm-row pm-row--between"><h2 class="pm-card__title">可选定位辅助</h2><button type="button" class="pm-link" id="toggle-face-helper">${pmFaceBox ? "收起" : "显示"}</button></div>${pmFaceBox ? `<canvas id="optional-face-box" aria-label="猫脸区域辅助预览"></canvas><button class="pm-btn pm-btn--secondary" id="preview-landmarks" ${pmFaceBox ? "" : "disabled"}>预览 48 点定位</button>${pmLandmarks ? `<p class="pm-notice pm-notice--sage">已获取 ${pmLandmarks.points?.length || 0} 个定位点；这只是非阻塞预览。</p>` : ""}` : `<p class="pm-hint">不需要此步骤也可继续，自动定位会在分析流程中完成。</p>`}</section>` : ""}<section class="pm-card pm-stack"><label class="pm-consent"><input id="consent" type="checkbox"><span><span class="pm-consent__title">仅用于完成此次分析 <i class=pm-req>*</i></span><span class="pm-consent__desc">单次观察授权，不会自动用于训练。</span></span></label><label class="pm-consent"><input id="training-opt-in" type="checkbox" ${pmCaptureTraining ? "checked" : ""}><span><span class="pm-consent__title">允许匿名用于改善 AI</span><span class="pm-consent__desc">可选，默认关闭；可随时在设置中撤回。</span></span></label>${state.capabilities?.browse_only ? `<div class="pm-notice pm-notice--slate">当前服务为仅浏览模式，暂不能提交新分析。</div>` : ""}</section></div>`;
+    `<div class="pm-stack pm-stack--lg">${pmCats()}<section class="pm-card pm-card--flat">${finder}<div class="pm-shutter-row"><button class="pm-btn pm-btn--secondary" id="start-camera">打开相机</button>${pmCameraStream ? `<button class="pm-shutter is-ready" id="take-camera-photo" aria-label="拍照"></button>` : ""}<label class="pm-btn pm-btn--tonal" for="photo">上传照片</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><p class="pm-hint">支持 JPG / PNG / WEBP，最大 8MB。系统会自动完成质量检查与猫脸定位。</p></section>${photo ? `<section class="pm-card pm-stack"><div class="pm-row pm-row--between"><h2 class="pm-card__title">可选定位辅助</h2><button type="button" class="pm-link" id="toggle-face-helper">${pmFaceBox ? "收起" : "显示"}</button></div>${pmFaceBox ? `<canvas id="optional-face-box" aria-label="猫脸区域辅助预览"></canvas><button class="pm-btn pm-btn--secondary" id="preview-landmarks" ${pmFaceBox ? "" : "disabled"}>预览 48 点定位</button>${pmLandmarks ? `<p class="pm-notice pm-notice--sage">已获取 ${pmLandmarks.points?.length || 0} 个定位点；这只是非阻塞预览。</p>` : ""}` : `<p class="pm-hint">不需要此步骤也可继续，自动定位会在分析流程中完成。</p>`}</section>` : ""}<section class="pm-card pm-stack"><label class="pm-consent"><input id="consent" type="checkbox" ${pmAnalysisConsent ? "checked" : ""}><span><span class="pm-consent__title">仅用于完成此次分析 <i class=pm-req>*</i></span><span class="pm-consent__desc">单次观察授权，不会自动用于训练。</span></span></label><label class="pm-consent"><input id="training-opt-in" type="checkbox" ${pmCaptureTraining ? "checked" : ""}><span><span class="pm-consent__title">允许匿名用于改善 AI</span><span class="pm-consent__desc">可选，默认关闭；可随时在设置中撤回。</span></span></label>${state.capabilities?.browse_only ? `<div class="pm-notice pm-notice--slate">当前服务为仅浏览模式，暂不能提交新分析。</div>` : ""}</section></div>`;
 }
 function pmQualityPage() {
   const score = pmQuality?.quality_score;
@@ -247,7 +278,7 @@ function pmQualityPage() {
   const gate = pmUI?.qualityGate ? pmUI.qualityGate({score,dimensions:pmDimensions(pmQuality.quality_checks)}) : `<h2>照片质量 ${score}/100</h2>`;
   const warning = tier === "caution" ? `<div class="pm-notice pm-notice--amber">可信度可能下降。你仍可继续分析，或重新拍摄更清晰的正脸照片。</div>` : "";
   const actions = tier === "reject" ? `<button class="pm-btn pm-btn--primary" id="quality-retry">重新拍摄</button>` : tier === "caution" ? `<button class="pm-btn pm-btn--secondary" id="quality-retry">重新拍摄</button><button class="pm-btn pm-btn--primary" id="analyze">仍然分析</button>` : `<button class="pm-btn pm-btn--secondary" id="quality-retry">重新拍摄</button><button class="pm-btn pm-btn--primary" id="analyze">开始 AI 分析</button>`;
-  return pmTop("照片质量检查","先确认这张照片适合进行健康观察。") + `<div class="pm-stack pm-stack--lg"><section class="pm-card">${gate}${warning}<div class="pm-row">${actions}</div></section></div>`;
+  return pmTop("照片质量检查","先确认这张照片适合进行健康观察。") + `<div class="pm-stack pm-stack--lg"><section class="pm-card">${gate}${warning}<div class="pm-row pm-row--actions">${actions}</div></section></div>`;
 }
 function pmAnalyzing() {
   const photoMarkup = photo ? `<img src="${esc(photo)}" alt="正在处理的猫咪照片">` : "";
@@ -256,14 +287,31 @@ function pmAnalyzing() {
 }
 
 const pmLegacyHome = home, pmLegacyProfile = profile, pmLegacyScan = scan, pmLegacyTable = table, pmLegacyTrend = trend, pmLegacyResultPage = resultPage, pmLegacySettings = settings;
-function pmHistoryList(showMore = false) {
-  const rows = state.records.filter(row => (!pmHistoryRisk || row.risk === pmHistoryRisk) && (!pmHistoryStatus || row.status === pmHistoryStatus));
-  if (!rows.length) return `<div class="pm-empty">还没有符合条件的观察记录。</div>`;
-  return `<div class="pm-history-day">${rows.map(row => {
-    const scores = row.scores?.map(score => `<span class="pm-mini-score">${score ?? "—"}</span>`).join("") || "";
-    const fgs = row.explanation ? `<p>${esc(row.explanation)}</p>` : "";
-    const feedback = row.feedback ? `<span class="pm-pill pm-pill--sage">已反馈</span>` : "";
-    return `<article class="pm-history-item"><button class="pm-history-item__row" data-record="${esc(row.id)}"><span class="pm-history-item__thumb">${pmAvatar(state.cat,"sm")}</span><span><strong>${pmDate(row.date)}</strong><span class="pm-history-item__meta">${pmUI?.riskBadge ? pmUI.riskBadge(pmRisk(row.risk)) : esc(recordLabel(row))} · 质量 ${row.quality === "—" ? "—" : row.quality}</span></span><span class="pm-history-item__chev">›</span></button><div class="pm-history-item__detail"><div><div class="pm-history-item__inner">${scores ? `<div class="pm-mini-scores">${scores}</div>` : ""}${fgs}${feedback}<div class="pm-row pm-row--wrap">${row.status === "succeeded" && !row.simulated ? `<button class="pm-btn pm-btn--sm pm-btn--secondary" data-export="${esc(row.id)}">导出 JSON</button>` : ""}<button class="pm-btn pm-btn--sm pm-btn--danger-soft" data-delete-record="${esc(row.id)}">删除</button></div></div></div></div></article>`;
+function pmDayLabel(value) {
+  const day = new Date(value);
+  if (Number.isNaN(day.getTime())) return "日期未知";
+  const now = new Date(), yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+  const base = day.toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"short"});
+  return day.toDateString() === now.toDateString() ? `今天 · ${base}` : day.toDateString() === yesterday.toDateString() ? `昨天 · ${base}` : base;
+}
+function pmClock(value) { try { const text = new Date(value).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}); return text === "Invalid Date" ? "—" : text; } catch (_) { return "—"; } }
+function pmHistoryList(showMore = false, limit = 0) {
+  const filtered = state.records.filter(row => (!pmHistoryRisk || row.risk === pmHistoryRisk) && (!pmHistoryStatus || row.status === pmHistoryStatus));
+  const rows = limit ? filtered.slice(0,limit) : filtered;
+  if (!rows.length) {
+    const filteredOut = state.records.length > 0;
+    return pmEmpty(filteredOut ? "没有符合条件的记录" : "还没有观察记录",filteredOut ? "调整风险或状态筛选，查看更多历史观察。" : "完成第一次健康观察后，记录会按日期显示在这里。",filteredOut || !state.cat ? "" : `<button class="pm-btn pm-btn--secondary pm-btn--sm" data-go="capture">${pmIcon("camera",18)}开始观察</button>`,!showMore);
+  }
+  const unitNames = ["耳朵","眼眶","口鼻","胡须","头部"];
+  let lastDay = "";
+  return `<div class="pm-history-list">${rows.map(row => {
+    const day = pmDayLabel(row.date), dayHead = limit || day === lastDay ? "" : `<h3 class="pm-history-day">${esc(day)}</h3>`;
+    lastDay = day;
+    const scores = row.scores?.map((score,index) => `<span class="pm-mini-score"><b>${score ?? "—"}</b>${unitNames[index]}</span>`).join("") || "";
+    const fgs = row.explanation ? `<p class="pm-history-item__note">${esc(row.explanation)}</p>` : "";
+    const feedback = row.feedback ? `<span class="pm-pill pm-pill--sage">${pmIcon("check",14)}已反馈</span>` : "";
+    const when = limit ? pmDate(row.date) : pmClock(row.date);
+    return `${dayHead}<article class="pm-history-item"><div class="pm-history-item__head"><button class="pm-history-item__row" data-record="${esc(row.id)}"><span class="pm-history-item__thumb">${pmAvatar(state.cat,"sm")}</span><span class="pm-history-item__body"><span class="pm-history-item__time">${esc(when)}</span><span class="pm-history-item__meta">${pmRecordBadge(row)}<span>质量 ${row.quality === "—" ? "—" : esc(row.quality)}</span>${feedback}</span></span><span class="pm-history-item__go">${pmIcon("chevronRight",18) || "›"}</span></button><button type="button" class="pm-history-item__toggle" data-history-toggle aria-expanded="false" aria-label="展开记录详情">${pmIcon("chevronDown",18) || "⌄"}</button></div><div class="pm-history-item__detail"><div><div class="pm-history-item__inner">${scores ? `<div class="pm-mini-scores">${scores}</div>` : ""}${fgs}<div class="pm-row pm-row--wrap">${row.status === "succeeded" && !row.simulated ? `<button class="pm-btn pm-btn--sm pm-btn--secondary" data-export="${esc(row.id)}">导出 JSON</button>` : ""}<button class="pm-btn pm-btn--sm pm-btn--danger-soft" data-delete-record="${esc(row.id)}">删除</button></div></div></div></div></article>`;
   }).join("")}</div>${showMore && state.nextCursor ? `<button class="pm-btn pm-btn--secondary pm-btn--block" id="load-more">加载更多</button>` : ""}`;
 }
 function pmHistoryPage() {
@@ -282,10 +330,12 @@ function pmTrendPage() {
   const data = pmTrendData;
   const points = (data?.points || []).map(item => ({label: pmDate(item.observed_at).slice(0,5),value:item.pain_score == null ? null : Number(item.pain_score),risk:item.risk_level}));
   const baseline = data?.baseline;
-  const chart = data ? (pmUI?.trendChart ? pmUI.trendChart({points,width:760,height:280,baseline:baseline?.ready ? {mean:baseline.mean_pain_score,high:baseline.mean_pain_score + (baseline.deviation_delta || 0)} : null,catName:state.cat?.name}) : "") : `<div class="pm-skeleton pm-skeleton--text"></div>`;
+  const plotted = points.filter(point => Number.isFinite(point.value));
+  const empty = data && !plotted.length ? pmTrendEmptyReason(pmTrendDays) : null;
+  const chart = empty ? pmEmpty(empty.title,empty.body,empty.cta) : data ? (pmUI?.trendChart ? pmUI.trendChart({points,width:760,height:280,baseline:baseline?.ready ? {mean:baseline.mean_pain_score,high:baseline.mean_pain_score + (baseline.deviation_delta || 0)} : null,catName:state.cat?.name}) : "") : `<div class="pm-skeleton pm-skeleton--text"></div>`;
   const baselineUI = baseline ? baseline.ready ? (pmUI?.baselineDeviation ? pmUI.baselineDeviation({catName:state.cat?.name,baselineMean:baseline.mean_pain_score,baselineHigh:(baseline.mean_pain_score || 0) + (baseline.deviation_delta || 0),today:baseline.latest_pain_score}) : "") : (pmUI?.baselineProgress ? pmUI.baselineProgress({count:baseline.valid_low_risk_count,target:10,catName:state.cat?.name}) : `<p>已积累 ${baseline.valid_low_risk_count}/10 次高质量低风险记录</p>`) : "";
   return pmTop("健康趋势","从连续记录中留意相对变化，不用于医疗诊断。") +
-    `<div class="pm-stack pm-stack--lg">${pmCats()}<div class="pm-segmented" role="tablist">${[7,30,90].map(days=>`<button data-trend-days="${days}" aria-selected="${pmTrendDays===days}">${days}日</button>`).join("")}</div><section class="pm-card"><div id="trend-chart" class="pm-trend">${chart}</div>${pmUI?.trendLegend ? pmUI.trendLegend({baseline:baseline?.ready}) : ""}</section>${baselineUI}</div>`;
+    `<div class="pm-stack pm-stack--lg">${pmCats()}<div class="pm-segmented" role="tablist">${[7,30,90].map(days=>`<button role="tab" data-trend-days="${days}" aria-selected="${pmTrendDays===days}">近 ${days} 日</button>`).join("")}</div><section class="pm-card"><div id="trend-chart" class="pm-trend${empty ? " pm-trend--empty" : ""}">${chart}</div>${empty ? "" : pmUI?.trendLegend ? pmUI.trendLegend({baseline:baseline?.ready}) : ""}</section>${baselineUI}</div>`;
 }
 
 function pmFeedbackCard(row) {
@@ -523,6 +573,7 @@ bind = function () {
   document.querySelectorAll("[data-record]").forEach(button => { button.onclick = () => { result = state.records.find(row => row.id === button.dataset.record); pmFeedbackAgreement = result?.feedback?.agreement || null; go("result"); }; });
   document.querySelectorAll("[data-delete-record]").forEach(button => { button.onclick = () => { const row = state.records.find(item => item.id === button.dataset.deleteRecord); if (row) pmDeleteResult(row); }; });
   document.querySelectorAll("[data-export]").forEach(button => { button.onclick = () => { result = state.records.find(item => item.id === button.dataset.export); page = "result"; exportModelObservation(); }; });
+  document.querySelectorAll("[data-history-toggle]").forEach(button => { button.onclick = () => { const item = button.closest?.(".pm-history-item"); if (!item) return; const open = !item.classList.contains("is-open"); item.classList.toggle("is-open",open); button.setAttribute("aria-expanded",String(open)); button.setAttribute("aria-label",open ? "收起记录详情" : "展开记录详情"); }; });
   document.querySelectorAll("[data-trend-days]").forEach(button => { button.onclick = () => { pmTrendDays = Number(button.dataset.trendDays); pmTrendData = null; pmLoadTrends(); render(); }; });
   document.querySelectorAll("[data-agreement]").forEach(button => { button.onclick = () => { pmFeedbackAgreement = button.dataset.agreement; document.querySelectorAll("[data-agreement]").forEach(item => { item.classList.toggle("is-selected",item === button); item.setAttribute("aria-pressed",String(item === button)); }); }; });
   on("#guest","onclick",pmGuest);

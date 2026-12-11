@@ -714,7 +714,7 @@ button.pm-list__item:hover { background: var(--pm-surface-subtle); }
 
 /* ---- Empty state --------------------------------------------------------- */
 .pm-empty { display: grid; justify-items: center; text-align: center; gap: var(--pm-space-3); padding: var(--pm-space-8) var(--pm-space-5); }
-.pm-empty svg { width: 120px; height: auto; }
+.pm-empty > svg { width: 120px; height: auto; }
 .pm-empty h3 { margin: 0; font-size: var(--pm-text-lg); }
 .pm-empty p { margin: 0; color: var(--pm-ink-muted); font-size: var(--pm-text-sm); }
 
@@ -723,4 +723,106 @@ button.pm-list__item:hover { background: var(--pm-surface-subtle); }
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
   .pm-analyzing__beam, .pm-analyzing__halo, .pm-analyzing__halo2, .pm-analyzing__ring { display: none; }
   .pm-analyzing__points circle { opacity: 1; }
+}
+
+/* ==========================================================================
+   Stage 3A commercial polish (Claude)
+   1. Hierarchy: one page title, branded compact bar, Home/History markup
+      aligned to the design-system contracts.
+   2. Trust & edge states: illustrated empty states, demo-record labelling,
+      expandable history rows.
+   ========================================================================== */
+
+/* ---- Compact top bar: brand + cat context (mobile only) ------------------ */
+.pm-topbar__brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pm-topbar__mark { flex-shrink: 0; border-radius: 9px; }
+.pm-topbar .pm-topbar__title { font-size: var(--pm-text-md); font-weight: var(--pm-weight-bold); letter-spacing: -0.01em; }
+.pm-topbar__ctx { display: inline-flex; align-items: center; min-width: 0; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border-radius: var(--pm-radius-pill); background: var(--pm-primary-wash); color: var(--pm-primary-hover); font-size: var(--pm-text-xs); font-weight: var(--pm-weight-semibold); }
+@media (min-width: 960px) {
+  .pm-topbar { display: none; }
+  .pm-page-head { margin-top: var(--pm-space-8); }
+}
+
+/* ---- Cat switcher add chip ----------------------------------------------- */
+.pm-cat-chip { border-radius: var(--pm-radius-md); padding: 2px; transition: color var(--pm-dur-fast) var(--pm-ease); }
+.pm-cat-chip--add .pm-avatar { display: grid; place-items: center; }
+.pm-cat-chip--add:hover .pm-avatar { border-color: var(--pm-primary); color: var(--pm-primary); background: var(--pm-primary-wash); }
+.pm-cat-chip:focus-visible { outline: none; box-shadow: var(--pm-focus-ring); }
+
+/* ---- Home: today card ---------------------------------------------------- */
+.pm-today { display: grid; gap: var(--pm-space-5); }
+.pm-today__main { display: grid; gap: var(--pm-space-5); min-width: 0; }
+.pm-today__status { margin: 0; gap: 8px; }
+.pm-today__headline { font-size: var(--pm-text-xl); }
+.pm-today__headline .pm-risk-badge { font-size: var(--pm-text-lg); padding: 8px 16px 8px 12px; }
+.pm-today__line { margin: 0; color: var(--pm-ink-secondary); font-size: var(--pm-text-sm); line-height: var(--pm-leading); font-variant-numeric: tabular-nums; }
+.pm-today__side { display: grid; gap: var(--pm-space-4); align-content: end; }
+.pm-today__facts { margin: 0; }
+.pm-fact__value em { font-style: normal; font-size: var(--pm-text-xs); font-weight: var(--pm-weight-medium); color: var(--pm-ink-muted); margin-left: 2px; }
+.pm-today .pm-btn--hero svg { width: 22px; height: 22px; }
+@media (min-width: 960px) {
+  .pm-today { grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); align-items: end; gap: var(--pm-space-8); }
+  .pm-today__headline { font-size: var(--pm-text-2xl); }
+}
+
+.pm-home-grid { display: grid; gap: var(--pm-space-5); }
+@media (min-width: 1100px) { .pm-home-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: start; } }
+.pm-card__head .pm-link svg { width: 16px; height: 16px; }
+
+/* ---- Empty states -------------------------------------------------------- */
+.pm-empty .pm-btn { margin-top: var(--pm-space-2); }
+.pm-empty p { max-width: 34em; line-height: var(--pm-leading); }
+.pm-empty--compact { padding: var(--pm-space-4) var(--pm-space-3) var(--pm-space-2); gap: var(--pm-space-2); }
+.pm-empty--compact > svg { width: 84px; }
+.pm-empty .pm-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+.pm-empty--compact h3 { font-size: var(--pm-text-md); }
+.pm-trend--empty { min-height: 0; }
+
+/* ---- History: day groups + expandable rows ------------------------------- */
+.pm-history-list { display: grid; }
+.pm-history-list > .pm-history-day:first-child { margin-top: 0; }
+.pm-history-day { display: flex; align-items: center; gap: var(--pm-space-2); }
+.pm-history-day::after { content: ""; flex: 1; height: 1px; background: var(--pm-divider); }
+.pm-history-item { transition: box-shadow var(--pm-dur) var(--pm-ease), border-color var(--pm-dur) var(--pm-ease); }
+.pm-history-item:hover { border-color: var(--pm-border-strong); box-shadow: var(--pm-shadow-sm); }
+.pm-history-item__head { display: flex; align-items: stretch; }
+.pm-history-item__row { flex: 1; min-width: 0; border-radius: var(--pm-radius-lg) 0 0 var(--pm-radius-lg); }
+.pm-history-item__row:focus-visible, .pm-history-item__toggle:focus-visible { outline: none; box-shadow: inset var(--pm-focus-ring); }
+.pm-history-item__thumb { width: 52px; height: 52px; display: grid; place-items: center; background: var(--pm-accent-wash); }
+.pm-history-item__thumb .pm-avatar { width: 100%; height: 100%; border-radius: inherit; box-shadow: none; background: transparent; }
+.pm-history-item__body { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.pm-history-item__time { font-size: var(--pm-text-md); }
+.pm-history-item__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; }
+.pm-history-item__meta .pm-risk-badge, .pm-history-item__meta .pm-pill { font-size: var(--pm-text-2xs); }
+.pm-history-item__go { display: grid; place-items: center; color: var(--pm-ink-faint); transition: transform var(--pm-dur) var(--pm-ease), color var(--pm-dur) var(--pm-ease); }
+.pm-history-item__row:hover .pm-history-item__go { color: var(--pm-primary); transform: translateX(2px); }
+.pm-history-item__toggle { width: 48px; flex-shrink: 0; display: grid; place-items: center; color: var(--pm-ink-muted); border-left: 1px solid var(--pm-divider); transition: background var(--pm-dur-fast) var(--pm-ease), color var(--pm-dur-fast) var(--pm-ease); }
+.pm-history-item__toggle:hover { background: var(--pm-surface-subtle); color: var(--pm-ink); }
+.pm-history-item__toggle svg { transition: transform var(--pm-dur) var(--pm-ease); }
+.pm-history-item.is-open .pm-history-item__toggle svg { transform: rotate(180deg); }
+.pm-history-item.is-open .pm-history-item__toggle { color: var(--pm-primary); }
+.pm-history-item__inner { display: grid; gap: var(--pm-space-3); }
+.pm-history-item__note { margin: 0; font-size: var(--pm-text-sm); color: var(--pm-ink-secondary); line-height: var(--pm-leading); }
+.pm-history-list + .pm-btn { margin-top: var(--pm-space-4); }
+
+/* ---- Quality gate actions + launch rhythm -------------------------------- */
+.pm-row--actions { margin-top: var(--pm-space-5); justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 719px) { .pm-row--actions > .pm-btn { flex: 1 1 140px; } }
+.pm-launch__panel { display: grid; gap: var(--pm-space-3); }
+.pm-launch__panel .pm-promise { margin: var(--pm-space-1) 0 0; text-align: center; font-size: var(--pm-text-xs); color: var(--pm-ink-muted); }
+@media (max-width: 959px) {
+  .pm-launch { display: flex; flex-direction: column; }
+  .pm-launch__art { margin-top: auto; }
+  .pm-launch__panel { margin-top: auto; }
+  .pm-launch__title { margin-top: var(--pm-space-2); }
+}
+
+.pm-launch__title { word-break: keep-all; overflow-wrap: anywhere; }
+@media (min-width: 960px) {
+  .pm-launch { column-gap: var(--pm-space-9); row-gap: var(--pm-space-4); align-content: center; }
+  .pm-launch__art { grid-column: 1; grid-row: 1 / span 3; align-self: center; }
+  .pm-launch__title, .pm-launch__lead, .pm-launch__panel { grid-column: 2; }
+  .pm-launch__title { align-self: end; margin: 0; }
+  .pm-launch__lead { align-self: start; }
+  .pm-launch__panel { margin-top: var(--pm-space-4); align-self: start; }
 }
