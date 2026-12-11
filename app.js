@@ -21,6 +21,11 @@ let photo = "", photoFile = null, result = null, busy = false, loadingMore = fal
 let pmQuality = null, pmQualityLoading = false, pmCameraStream = null, pmFlowDone = false;
 let pmAnalysisStep = 0, pmAnalyzingActive = false, pmCurrentAnalysis = null, pmCaptureTraining = false, pmAnalysisConsent = false, pmOpened = false;
 let pmRange = 30, pmTrendData = null, pmHistoryRisk = "", pmHistoryStatus = "";
+// Cat profile editor: which cat is being edited, an in-progress draft that survives re-renders, and a double-submit guard.
+let profileCatId = null, pmCatDraft = null, pmSavingCat = false;
+// Boot lifecycle: a slow-connection hint and a hard timeout so "准备中" can never spin forever.
+let pmBootSlow = false, pmRefreshing = null;
+const PM_BOOT_SLOW_MS = 6000, PM_REFRESH_TIMEOUT_MS = 20000, PM_SELECTED_CAT_KEY = "petmind-selected-cat";
 const pmCaptureChecks = {cat:false,frontal:false,eyes:false,ears:false,muzzle:false,sharp:false,light:false};
 
 function setPhotoUrl(next) {
@@ -41,17 +46,37 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const pmDate = value => { try { const text = value ? new Date(value).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}) : "时间未知"; return text === "Invalid Date" ? "时间未知" : text; } catch (_) { return "时间未知"; } };
 const pmClock = value => { try { const text = new Date(value).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}); return text === "Invalid Date" ? "时间未知" : text; } catch (_) { return "时间未知"; } };
 const pmIcon = (name, size = 20) => UI?.icon ? UI.icon(name,{size}) : "";
-function toast(message) {
+let pmToastTimer = null;
+function toast(message, kind = "") {
   const node = $("#toast");
   if (!node) return;
   node.textContent = message;
+  node.classList?.toggle?.("is-celebrate", kind === "celebrate");
+  if (kind === "celebrate" && typeof node.insertAdjacentHTML === "function") {
+    const paw = UI?.pawIcon ? UI.pawIcon({size:16}) : "";
+    node.insertAdjacentHTML("afterbegin",`<span class="pm-toast-sparkle" aria-hidden="true"><i>${paw}</i><i>${pmIcon("heart",14)}</i><i>${pmIcon("sparkle",14)}</i></span>`);
+  }
   node.classList?.add("show");
-  setTimeout(() => node.classList?.remove("show"), 2600);
+  if (pmToastTimer && typeof clearTimeout === "function") clearTimeout(pmToastTimer);
+  pmToastTimer = setTimeout(() => node.classList?.remove("show"), kind === "celebrate" ? 3600 : 2800);
+}
+const pmStore = {
+  get(key) { try { return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null; } catch (_) { return null; } },
+  set(key, value) { try { if (typeof localStorage !== "undefined") value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (_) {} },
+};
+function pmWithTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => { if (settled) return; settled = true; reject(Object.assign(new Error("连接超时"),{status:0,detail:"request_timeout"})); }, ms);
+    Promise.resolve(promise).then(value => { if (settled) return; settled = true; if (timer && typeof clearTimeout === "function") clearTimeout(timer); resolve(value); },
+      error => { if (settled) return; settled = true; if (timer && typeof clearTimeout === "function") clearTimeout(timer); reject(error); });
+  });
 }
 
 const riskLabels = {low:"观察信号较少",medium:"有值得关注的信号",high:"观察信号较明显",unable:"无法判断"};
 const analysisStatusLabels = {queued:"排队中",dispatching:"提交中",processing:"处理中",awaiting_provider:"等待模型服务",failed:"处理失败",cancelled:"已取消"};
-const pilotErrorHints = {local_browse_only:"当前仅浏览模式，暂不能提交新分析。",same_photo_analysis_pending:"同一照片正在分析，请到「记录」查看进度。",pilot_invitation_required:"请先使用邀请注册或激活试用。",pilot_registered_account_required:"请先登录受邀账户。",invalid_or_used_invitation:"邀请码无效、已使用或与邮箱不匹配。",pilot_window_closed:"试用期已结束，历史记录仍可查看。",pilot_paused:"试用暂时暂停，历史记录仍可查看。",pilot_not_configured:"试用尚未开放。",pilot_user_quota_exhausted:"本账户试用次数已用完。",pilot_total_quota_exhausted:"本轮试用总额度已用完。",pilot_pricing_not_verified:"费用依据尚未确认，暂停新评估。",pilot_cost_unknown:"无法确认费用，暂停新评估。",pilot_budget_insufficient:"试用预算不足，暂停新评估。",image_expired:"原图已过期，请重新拍摄。"};
+const pilotErrorHints = {local_browse_only:"当前仅浏览模式，暂不能提交新分析。",same_photo_analysis_pending:"同一照片正在分析，请到「记录」查看进度。",pilot_invitation_required:"请先使用邀请注册或激活试用。",pilot_registered_account_required:"请先登录受邀账户。",invalid_or_used_invitation:"邀请码无效、已使用或与邮箱不匹配。",pilot_window_closed:"试用期已结束，历史记录仍可查看。",pilot_paused:"试用暂时暂停，历史记录仍可查看。",pilot_not_configured:"试用尚未开放。",pilot_user_quota_exhausted:"本账户试用次数已用完。",pilot_total_quota_exhausted:"本轮试用总额度已用完。",pilot_pricing_not_verified:"费用依据尚未确认，暂停新评估。",pilot_cost_unknown:"无法确认费用，暂停新评估。",pilot_budget_insufficient:"试用预算不足，暂停新评估。",image_expired:"原图已过期，请重新拍摄。",
+  network_unreachable:"可能是网络断开，或电脑上的 PetMind 服务还没启动，确认一下再点重试~",request_timeout:"服务响应有点慢，稍等片刻再点重试就好~"};
 const err = e => pilotErrorHints[e?.detail] || ({401:"登录状态已失效",403:"没有操作权限",409:"当前状态不允许此操作",422:"填写内容不完整",429:"操作过于频繁，请稍后再试"}[e?.status] || e?.message || "服务暂时不可用");
 const observationFailureHints = {
   face_not_present:"未找到清晰猫脸，请让猫咪面部进入画面。",
@@ -80,7 +105,19 @@ const analysisFailureHints = {
 };
 
 /* ---------------------------------------------------------------- mapping */
-const catFrom = c => c && ({id:c.id,name:c.name,birth:c.birth_date,birth_date:c.birth_date ?? null,age_months:c.age_months ?? null,breed:c.breed || "",coat:[c.coat_color,c.coat_length].filter(Boolean).join(" · "),coat_color:c.coat_color || "",coat_length:c.coat_length || "unknown",weight:c.weight_kg || "",sex:({male:"男孩子",female:"女孩子",unknown:"未知"}[c.sex] || "未知"),neutered:c.neutered == null || c.neutered === "unknown" ? "未知" : c.neutered === true || c.neutered === "yes" ? "已绝育" : "未绝育",condition:c.chronic_conditions || "",surgery:c.recent_surgery || "",chronic_conditions:c.chronic_conditions ?? null,recent_surgery:c.recent_surgery ?? null,raw:c});
+const catFrom = c => c && ({id:c.id,name:c.name,birth:c.birth_date,birth_date:c.birth_date ?? null,age_months:c.age_months ?? null,breed:c.breed || "",coat:[c.coat_color,c.coat_length].filter(Boolean).join(" · "),coat_color:c.coat_color || "",coat_length:c.coat_length || "unknown",weight:c.weight_kg == null || c.weight_kg === "" || !Number.isFinite(Number(c.weight_kg)) ? "" : String(Number(c.weight_kg)),sex:({male:"男孩子",female:"女孩子",unknown:"未知"}[c.sex] || "未知"),neutered:c.neutered == null || c.neutered === "unknown" ? "未知" : c.neutered === true || c.neutered === "yes" ? "已绝育" : "未绝育",condition:c.chronic_conditions || "",surgery:c.recent_surgery || "",chronic_conditions:c.chronic_conditions ?? null,recent_surgery:c.recent_surgery ?? null,created_at:c.created_at || null,updated_at:c.updated_at || null,raw:c});
+/** The cat's age today in whole months: from birth_date, else age_months grown since the profile was last saved. */
+function pmCatAgeMonths(cat, now = new Date()) {
+  if (!cat) return null;
+  const fromBirth = cat.birth_date && UI?.monthsSince ? UI.monthsSince(cat.birth_date, now) : null;
+  if (fromBirth != null) return fromBirth;
+  const base = cat.age_months == null || cat.age_months === "" ? NaN : Number(cat.age_months);
+  if (!Number.isFinite(base) || base < 0) return null;
+  const anchor = new Date(cat.updated_at || cat.created_at || "");
+  const grown = Number.isNaN(anchor.getTime()) ? 0 : Math.max(0, (now.getFullYear() - anchor.getFullYear()) * 12 + (now.getMonth() - anchor.getMonth()) - (now.getDate() < anchor.getDate() ? 1 : 0));
+  return Math.floor(base) + grown;
+}
+const pmCatCoat = cat => UI?.coatKey ? UI.coatKey(cat?.coat_color, cat?.breed) : (cat?.coat_color || "ginger");
 const recordFrom = a => ({raw:a,id:a.id,media_id:a.media_id,date:a.created_at,status:a.status,failure:a.failure_code,
   risk:a.status === "unable" ? "unable" : a.status === "succeeded" ? a.risk_level : null,
   fgsSummary:a.fgs_summary || null,observation:a.observation || null,observationSummary:a.observation_summary || null,explanation:a.explanation || null,
@@ -132,34 +169,55 @@ async function loadCatData(catId) {
 async function refresh(options = {createGuest:true}) {
   const generation = catLoadId;
   let account;
+  // Only the first-load skeleton gets a "still connecting" hint; it never blocks.
+  const slowTimer = !state.loaded ? setTimeout(() => { if (!state.loaded) { pmBootSlow = true; render(); } }, PM_BOOT_SLOW_MS) : null;
   try {
-    await api.ensureSession(options);
-    account = api.tokens?.user_id;
-    const pilot = typeof api.pilotStatus === "function" ? api.pilotStatus().catch(() => null) : Promise.resolve(null);
-    const [cats, consent, capabilities, pilotStatus] = await Promise.all([api.cats(), api.consents(), api.capabilities(), pilot]);
-    if (generation !== catLoadId || account !== api.tokens?.user_id) return;
-    const selectedId = state.cat?.id;
-    state.cats = (cats || []).map(catFrom);
-    state.cat = state.cats.find(cat => cat.id === selectedId) || state.cats[0] || null;
-    state.training = Boolean(consent?.training_consent);
-    state.capabilities = capabilities || {};
-    state.pilot = pilotStatus;
-    state.loadError = null;
-    if (state.cat) await loadCatData(state.cat.id);
-    else { state.records = []; state.nextCursor = null; state.summary = null; }
-    state.loaded = true;
+    const applied = await pmWithTimeout((async () => {
+      await api.ensureSession(options);
+      account = api.tokens?.user_id;
+      const pilot = typeof api.pilotStatus === "function" ? Promise.resolve().then(() => api.pilotStatus()).catch(() => null) : Promise.resolve(null);
+      const [cats, consent, capabilities, pilotStatus] = await Promise.all([api.cats(), api.consents(), api.capabilities(), pilot]);
+      if (generation !== catLoadId || account !== api.tokens?.user_id) return false;
+      const selectedId = state.cat?.id || pmStore.get(PM_SELECTED_CAT_KEY);
+      state.cats = (cats || []).map(catFrom);
+      state.cat = state.cats.find(cat => cat.id === selectedId) || state.cats[0] || null;
+      state.training = Boolean(consent?.training_consent);
+      state.capabilities = capabilities || {};
+      state.pilot = pilotStatus;
+      state.loadError = null;
+      if (state.cat) await loadCatData(state.cat.id);
+      else { state.records = []; state.nextCursor = null; state.summary = null; }
+      // A late answer after the timeout already showed the recovery card: recover on screen by itself.
+      if (state.loaded && state.loadError) { state.loadError = null; render(); }
+      return true;
+    })(), PM_REFRESH_TIMEOUT_MS);
+    if (!applied || account !== api.tokens?.user_id) return;
+    state.loaded = true; state.loadError = null;
     if (!pmOpened) { pmOpened = true; pmSafeTrack("app_open"); }
-    render();
   } catch (error) {
-    if (generation !== catLoadId || (account && account !== api.tokens?.user_id)) return;
+    if ((generation !== catLoadId && state.loaded) || (account && account !== api.tokens?.user_id)) return;
     state.loaded = true; state.loadError = err(error);
-    render(); toast("无法连接服务：" + err(error));
+    // With no cat on screen the recovery card already says it; otherwise a gentle toast is enough.
+    if (state.cat) toast("暂时没连上服务，内容可能不是最新的~ " + err(error));
+  } finally {
+    if (slowTimer && typeof clearTimeout === "function") clearTimeout(slowTimer);
+    // Whatever happened, the first-load skeleton must resolve into content or the recovery card.
+    pmBootSlow = false;
+    render();
   }
+}
+/** Retry from the recovery card: one in-flight reconnect at a time, skeleton while it runs. */
+function pmReconnect() {
+  if (pmRefreshing) return pmRefreshing;
+  state.loadError = null; state.loaded = false; pmBootSlow = false; render();
+  pmRefreshing = refresh().finally(() => { pmRefreshing = null; if (!state.loaded) { state.loaded = true; render(); } });
+  return pmRefreshing;
 }
 async function selectCat(catId) {
   const cat = state.cats.find(item => item.id === catId);
   if (!cat || cat.id === state.cat?.id) return;
   state.cat = cat; state.records = []; state.nextCursor = null; state.summary = null; result = null;
+  pmStore.set(PM_SELECTED_CAT_KEY, cat.id);
   pmTrendData = null; resetCapture();
   if (page === "result") page = resultOrigin;
   render();
@@ -200,6 +258,8 @@ const pmRoutes = {home:"today",today:"today",scan:"today",capture:"today",qualit
 function go(target) {
   const next = pmRoutes[target] || "today";
   profileNew = target === "new-cat";
+  if (target === "new-cat" || next !== "profile") profileCatId = null;
+  if (target === "new-cat" || next !== "profile") pmCatDraft = null;
   if (next === "result" && page !== "result") resultOrigin = ["records","me","profile"].includes(page) ? "records" : "today";
   page = next;
   closeSheet();
@@ -221,17 +281,20 @@ function pmEmpty(title, body, cta = "", compact = false) {
   return `<div class="pm-empty${compact ? " pm-empty--compact" : ""}">${art}<h3>${title}</h3><p>${body}</p>${cta}</div>`;
 }
 function pmAvatar(cat, size = "lg") {
-  return UI?.avatar ? UI.avatar({coat:cat?.coat_color || "ginger",size,name:cat?.name || "猫"}) : `<span class="pm-avatar pm-avatar--${size}">${esc(cat?.name?.slice(0,1) || "猫")}</span>`;
+  return UI?.avatar ? UI.avatar({coat:pmCatCoat(cat),size,name:cat?.name || "猫"}) : `<span class="pm-avatar pm-avatar--${size}">${esc(cat?.name?.slice(0,1) || "猫")}</span>`;
 }
-const pmCatMeta = cat => [cat?.breed || "待完善品种", cat?.coat_color, ({short:"短毛",long:"长毛"})[cat?.coat_length]].filter(Boolean).join(" · ");
+// Legacy rows may still hold an avatar key ("ginger") as their colour: never show that raw key to people.
+const pmCoatLabel = value => { const found = (UI?.CAT_COATS || []).find(item => item.coat === value); return found ? found.label : value; };
+const pmCatMeta = cat => [cat?.breed || "待完善品种", pmCoatLabel(cat?.coat_color), ({short:"短毛",long:"长毛"})[cat?.coat_length]].filter(Boolean).join(" · ");
+const pmAgePill = cat => UI?.humanAgePill ? UI.humanAgePill(pmCatAgeMonths(cat)) : "";
 function pmCatHeader() {
   if (!state.cat) return "";
-  return UI.catHeader({name:state.cat.name,meta:state.cats.length > 1 ? `${pmCatMeta(state.cat)} · 共 ${state.cats.length} 只` : pmCatMeta(state.cat),coat:state.cat.coat_color || "ginger"});
+  return UI.catHeader({name:state.cat.name,meta:state.cats.length > 1 ? `${pmCatMeta(state.cat)} · 共 ${state.cats.length} 只` : pmCatMeta(state.cat),coat:pmCatCoat(state.cat),extra:pmAgePill(state.cat)});
 }
 function openSheet() {
   const root = $("#modal-root");
   if (!root) return;
-  root.innerHTML = UI.catSheet({cats:state.cats.map(cat => ({id:cat.id,name:cat.name,coat:cat.coat_color || "ginger",meta:pmCatMeta(cat)})),activeId:state.cat?.id});
+  root.innerHTML = UI.catSheet({cats:state.cats.map(cat => ({id:cat.id,name:cat.name,coat:pmCatCoat(cat),meta:pmCatMeta(cat)})),activeId:state.cat?.id});
   root.querySelectorAll?.("[data-cat]").forEach(button => { button.onclick = () => { closeSheet(); selectCat(button.dataset.cat); }; });
   root.querySelectorAll?.("[data-go]").forEach(button => { button.onclick = () => go(button.dataset.go); });
   const backdrop = root.querySelector?.("[data-sheet-close]");
@@ -250,13 +313,189 @@ function pmRecordBadge(row) {
   return UI?.riskBadge ? UI.riskBadge(pmRisk(row.risk)) : esc(recordLabel(row));
 }
 
+/* ------------------------------------------------------- cat profile form */
+const pmTodayISO = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+const pmSexValue = value => ({male:"male",female:"female",unknown:"unknown",男孩子:"male",女孩子:"female",未知:"unknown"})[value] || "unknown";
+const pmNeuteredValue = value => value === true || value === "yes" || value === "已绝育" ? true : value === false || value === "no" || value === "未绝育" ? false : null;
+const pmText = value => { const text = String(value ?? "").trim(); return text ? text : null; };
+/** Whole months from the 岁 + 月 inputs, or null when both are blank. NaN marks an invalid entry. */
+function pmAgeFromParts(years, months) {
+  const y = String(years ?? "").trim(), m = String(months ?? "").trim();
+  if (!y && !m) return null;
+  const yn = y ? Number(y) : 0, mn = m ? Number(m) : 0;
+  if (!Number.isInteger(yn) || !Number.isInteger(mn) || yn < 0 || mn < 0 || mn > 11) return NaN;
+  return yn * 12 + mn;
+}
+/**
+ * Pure form → API payload. Never sends "", NaN or out-of-range values to FastAPI.
+ * Returns {body, errors}; errors map a form field name to warm, specific copy.
+ */
+function pmCatPayload(fields = {}, {creating = true, now = new Date()} = {}) {
+  const errors = {};
+  const name = String(fields.name ?? "").trim();
+  if (!name) errors.name = "先给猫咪起个名字吧~";
+  else if (name.length > 80) errors.name = "名字最多 80 个字哦";
+  const birth = String(fields.birth ?? "").trim();
+  const mode = fields.age_mode === "birth" || fields.age_mode === "age" ? fields.age_mode : birth ? "birth" : "age";
+  let birth_date = null, age_months = null;
+  if (mode === "birth") {
+    if (!birth) errors.age = "选一下它的生日，或切换到「按年龄」~";
+    else if (!/^\d{4}-\d{2}-\d{2}$/.test(birth) || UI?.monthsSince?.(birth, now) == null) errors.age = birth > pmTodayISO(now) ? "生日不能晚于今天哦" : "这个日期好像不太对，再看一眼吧";
+    else birth_date = birth;
+  } else {
+    const legacy = String(fields.age_months ?? "").trim();
+    const total = fields.age_years != null || fields.age_month != null ? pmAgeFromParts(fields.age_years, fields.age_month) : legacy ? (Number.isInteger(Number(legacy)) ? Number(legacy) : NaN) : null;
+    if (total == null) errors.age = "告诉我们它大概几岁吧（岁和月填一个就行）";
+    else if (!Number.isInteger(total) || total < 0) errors.age = "年龄请填写整数，月份在 0–11 之间";
+    else if (total > 360) errors.age = "年龄最多 30 岁哦";
+    else age_months = total;
+  }
+  let weight_kg = null;
+  const weightText = String(fields.weight ?? "").trim().replace(",", ".");
+  if (weightText) {
+    const weight = Number(weightText);
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 30) errors.weight = "体重请填写 0.1–30 之间的数字（kg）";
+    else weight_kg = Math.round(weight * 100) / 100;
+  }
+  const breedPick = pmText(fields.breed);
+  const breed = breedPick === "其他" ? pmText(fields.breed_custom) : breedPick;
+  if (breed && breed.length > 100) errors.breed = "品种名称最多 100 个字";
+  const coat_length = ["short","long","unknown"].includes(fields.coat_length) ? fields.coat_length : "unknown";
+  const body = {name, sex:pmSexValue(fields.sex), birth_date, age_months, breed, coat_color:pmText(fields.coat_color), coat_length,
+    neutered:pmNeuteredValue(fields.neutered), weight_kg, chronic_conditions:pmText(fields.condition), recent_surgery:pmText(fields.surgery)};
+  // Creating: omit empty optionals entirely. Editing: send null so a cleared field is really cleared.
+  if (creating) Object.keys(body).forEach(key => { if (body[key] == null) delete body[key]; });
+  return {body, errors};
+}
+function pmCatFormValues(cat) {
+  if (!cat) return {name:"",sex:"unknown",age_mode:"age",age_years:"",age_month:"",birth:"",breed:"",coat_color:"",coat_length:"unknown",neutered:"unknown",weight:"",condition:"",surgery:""};
+  const months = pmCatAgeMonths(cat);
+  return {name:cat.name || "",sex:pmSexValue(cat.raw?.sex || cat.sex),age_mode:cat.birth_date ? "birth" : "age",
+    age_years:months == null ? "" : String(Math.floor(months / 12)),age_month:months == null ? "" : String(months % 12),birth:cat.birth_date || "",
+    breed:cat.breed || "",coat_color:cat.coat_color || "",coat_length:cat.coat_length || "unknown",
+    neutered:cat.raw?.neutered === true ? "yes" : cat.raw?.neutered === false ? "no" : "unknown",weight:cat.weight === "" || cat.weight == null ? "" : String(cat.weight),
+    condition:cat.chronic_conditions || "",surgery:cat.recent_surgery || ""};
+}
+function pmFormAgeMonths(values) {
+  if (values.age_mode === "birth") return values.birth && UI?.monthsSince ? UI.monthsSince(values.birth) : null;
+  const total = pmAgeFromParts(values.age_years, values.age_month);
+  return Number.isInteger(total) ? total : null;
+}
+/** One form for every create/edit path. mode: "quick" (inline on 观察) or "full" (我的 → 添加 / 编辑). */
+function pmCatForm({mode = "full", cat = null} = {}) {
+  const key = cat?.id || "new";
+  const values = pmCatDraft?.key === key ? {...pmCatFormValues(cat), ...pmCatDraft.values} : pmCatFormValues(cat);
+  const quick = mode === "quick";
+  const ageMonths = pmFormAgeMonths(values);
+  const coat = UI?.coatKey ? UI.coatKey(values.coat_color, values.breed === "其他" ? values.breed_custom : values.breed) : "ginger";
+  const fieldErr = name => `<span class="pm-field-error" data-error-for="${name}" role="alert"></span>`;
+  const seg = (name, current, options) => `<div class="pm-segmented pm-segmented--block pm-choice" role="radiogroup" data-choice="${name}">${options.map(([value,label]) => `<button type="button" role="radio" data-choice-value="${value}" aria-checked="${value === current}" class="${value === current ? "is-active" : ""}">${label}</button>`).join("")}</div><input type="hidden" name="${name}" value="${esc(current)}">`;
+  const stepper = (name, value, unit, max, label) => `<div class="pm-stepper" data-stepper="${name}"><button type="button" class="pm-stepper__btn" data-step="-1" aria-label="${label}减一">−</button><input class="pm-input pm-stepper__input pm-num" name="${name}" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max="${max}" value="${esc(value)}" placeholder="0" aria-label="${label}"><span class="pm-stepper__unit">${unit}</span><button type="button" class="pm-stepper__btn" data-step="1" aria-label="${label}加一">+</button></div>`;
+  const hero = `<div class="pm-cat-form__hero"><span class="pm-cat-form__avatar" data-cat-preview data-coat="${esc(coat)}">${UI?.avatar ? UI.avatar({coat,size:"xl",name:values.name || "新伙伴"}) : ""}</span><div class="pm-cat-form__who"><span class="pm-eyebrow">${quick ? "欢迎来到 PetMind" : cat ? "编辑档案" : "新的家庭成员"}</span><strong class="pm-cat-form__name" data-preview-name>${esc(values.name || (cat ? cat.name : "给猫咪起个名字吧"))}</strong><span class="pm-cat-form__sub">${quick ? "只需名字和年龄，十秒后就能开始第一次观察。" : "资料只用于组织属于它的观察记录。"}</span></div></div>`;
+  const nameField = `<label class="pm-field"><span class="pm-label">猫咪名字 <i class=pm-req>*</i></span><input class="pm-input" name="name" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="例如：奶茶、豆包" value="${esc(values.name)}">${fieldErr("name")}</label>`;
+  const breedField = `<div class="pm-field"><span class="pm-label">品种 <i class=pm-opt>点一下就好</i></span>${UI?.breedPicker ? UI.breedPicker({value:values.breed === "其他" ? values.breed_custom || "" : values.breed}) : `<input class="pm-input" name="breed" value="${esc(values.breed)}">`}${fieldErr("breed")}</div>`;
+  const ageField = `<div class="pm-field pm-age-field"><div class="pm-row pm-row--between pm-age-field__head"><span class="pm-label">年龄 <i class=pm-req>*</i></span>${seg("age_mode",values.age_mode,[["age","按年龄"],["birth","按生日"]])}</div>
+<div class="pm-age-panel" data-age-panel="age"${values.age_mode === "age" ? "" : " hidden"}>${stepper("age_years",values.age_years,"岁",30,"岁数")}${stepper("age_month",values.age_month,"个月",11,"月数")}</div>
+<div class="pm-age-panel" data-age-panel="birth"${values.age_mode === "birth" ? "" : " hidden"}><input class="pm-input" name="birth" type="date" max="${pmTodayISO()}" value="${esc(values.birth)}" aria-label="出生日期"></div>${fieldErr("age")}
+<div class="pm-age-slot" data-age-slot>${UI?.humanAgeCard ? UI.humanAgeCard({ageMonths,name:values.name}) : ""}</div></div>`;
+  const sexField = `<div class="pm-field"><span class="pm-label">性别</span>${seg("sex",values.sex,[["male","男孩子"],["female","女孩子"],["unknown","不确定"]])}</div>`;
+  const select = (name, label, current, options) => `<label class="pm-field"><span class="pm-label">${label}</span><select class="pm-select" name="${name}">${options.map(([value,text]) => `<option value="${value}"${value === current ? " selected" : ""}>${text}</option>`).join("")}</select></label>`;
+  const text = (name, label, value, placeholder) => `<label class="pm-field"><span class="pm-label">${label} <i class=pm-opt>可选</i></span><input class="pm-input" name="${name}" maxlength="2000" value="${esc(value)}" placeholder="${placeholder}"></label>`;
+  const more = `<div class="pm-field pm-span-2"><span class="pm-label">毛色 <i class=pm-opt>头像会跟着变哦</i></span>${UI?.coatPicker ? UI.coatPicker({value:values.coat_color}) : `<input class="pm-input" name="coat_color" value="${esc(values.coat_color)}">`}</div>
+<div class="pm-form-grid">${select("coat_length","毛长",values.coat_length,[["unknown","不确定"],["short","短毛"],["long","长毛"]])}${select("neutered","绝育状态",values.neutered,[["unknown","不确定"],["yes","已绝育"],["no","未绝育"]])}
+<label class="pm-field"><span class="pm-label">体重 <i class=pm-opt>可选</i></span><span class="pm-input-group"><input class="pm-input pm-num" name="weight" inputmode="decimal" maxlength="6" placeholder="例如：4.5" value="${esc(values.weight)}"><span class="pm-input-group__suffix">kg</span></span>${fieldErr("weight")}</label>
+${text("condition","慢性疾病",values.condition,"例如：肾病、关节炎")}${text("surgery","近期手术",values.surgery,"例如：上月绝育手术")}</div>`;
+  const actions = `<div class="pm-form-error" data-form-error role="alert"></div><div class="pm-cat-form__actions">${!quick && cat ? `<button type="button" class="pm-btn pm-btn--danger-soft" id="delete-cat">${pmIcon("trash",18)}删除这只猫咪</button>` : ""}<button class="pm-btn pm-btn--primary ${quick ? "pm-btn--block pm-btn--hero" : ""}" type="submit" data-cat-submit>${pmIcon(quick ? "heart" : "check",18)}${quick ? "保存并开始" : cat ? "保存修改" : "欢迎它回家"}</button></div>`;
+  return `<form id="profile-form" class="pm-card pm-cat-form pm-cat-form--${quick ? "quick" : "full"}" novalidate data-cat-key="${esc(key)}">${hero}<div class="pm-cat-form__fields">${nameField}${breedField}${ageField}${sexField}${quick ? "" : more}</div>${actions}${quick ? `<p class="pm-hint">${pmIcon("lock",14)} 已为你创建匿名游客账户；毛色、体重等可以稍后在「我的」里补充。</p>` : ""}</form>`;
+}
+/** Read the live form into a plain object (also used to keep a draft across re-renders). */
+function pmReadCatForm(form) {
+  let values = {};
+  try { values = Object.fromEntries(new FormData(form)); } catch (_) { values = {}; }
+  return values;
+}
+function pmSnapshotCatForm() {
+  const form = $("#profile-form");
+  if (!form || !form.dataset?.catKey || typeof form.querySelector !== "function") return;
+  pmCatDraft = {key:form.dataset.catKey, values:pmReadCatForm(form)};
+}
+/** Live interactions: chips, steppers, age ↔ birthday sync, avatar preview and the human-age card. */
+function bindCatForm(form) {
+  if (!form || typeof form.querySelector !== "function") return;
+  const q = selector => form.querySelector(selector), qa = selector => Array.from(form.querySelectorAll(selector) || []);
+  const field = name => form.elements?.[name] || q(`[name="${name}"]`);
+  let lastCard = "", lastCoat = q("[data-cat-preview]")?.dataset?.coat || "";
+  const update = () => {
+    const values = pmReadCatForm(form);
+    const name = String(values.name || "").trim();
+    const preview = q("[data-preview-name]");
+    if (preview) preview.textContent = name || preview.dataset.fallback || "给猫咪起个名字吧";
+    const months = pmFormAgeMonths(values);
+    const cardKey = `${months}|${name}`;
+    const slot = q("[data-age-slot]");
+    if (slot && cardKey !== lastCard) { lastCard = cardKey; slot.innerHTML = UI.humanAgeCard({ageMonths:months,name}); }
+    const breed = values.breed === "其他" ? values.breed_custom : values.breed;
+    const coat = UI.coatKey(values.coat_color, breed);
+    const avatar = q("[data-cat-preview]");
+    if (avatar && coat !== lastCoat) { lastCoat = coat; avatar.dataset.coat = coat; avatar.innerHTML = UI.avatar({coat,size:"xl",name:name || "新伙伴"}); avatar.classList.remove("is-pop"); void avatar.offsetWidth; avatar.classList.add("is-pop"); }
+    pmCatDraft = {key:form.dataset.catKey, values};
+  };
+  const clearError = name => { const slot = q(`[data-error-for="${name}"]`); if (slot) slot.textContent = ""; const formError = q("[data-form-error]"); if (formError) formError.textContent = ""; };
+  lastCard = `${pmFormAgeMonths(pmReadCatForm(form))}|${String(pmReadCatForm(form).name || "").trim()}`;
+  form.addEventListener("input", event => {
+    const target = event.target;
+    if (target?.name === "name") clearError("name");
+    if (["age_years","age_month","birth"].includes(target?.name)) clearError("age");
+    if (target?.name === "weight") clearError("weight");
+    if (target?.name === "birth" && target.value && UI.monthsSince) {
+      const months = UI.monthsSince(target.value);
+      if (months != null) { field("age_years").value = String(Math.floor(months / 12)); field("age_month").value = String(months % 12); }
+    }
+    if (target?.classList?.contains("pm-stepper__input")) target.value = target.value.replace(/[^0-9]/g,"").slice(0,2);
+    update();
+  });
+  qa("[data-choice]").forEach(group => group.addEventListener("click", event => {
+    const button = event.target.closest?.("[data-choice-value]");
+    if (!button) return;
+    const name = group.dataset.choice, value = button.dataset.choiceValue;
+    group.querySelectorAll("[data-choice-value]").forEach(item => { const on = item === button; item.classList.toggle("is-active",on); item.setAttribute("aria-checked",String(on)); });
+    field(name).value = value;
+    if (name === "age_mode") {
+      qa("[data-age-panel]").forEach(panel => { panel.hidden = panel.dataset.agePanel !== value; });
+      clearError("age");
+      if (value === "birth") field("birth")?.focus?.();
+    }
+    update();
+  }));
+  qa("[data-stepper]").forEach(stepper => stepper.addEventListener("click", event => {
+    const button = event.target.closest?.("[data-step]");
+    if (!button) return;
+    const input = stepper.querySelector("input"), max = Number(input.dataset.max || 30);
+    const next = Math.min(max, Math.max(0, (Number(input.value) || 0) + Number(button.dataset.step)));
+    input.value = String(next); clearError("age"); update();
+  }));
+  const breedPicker = q("[data-breed-picker]");
+  if (breedPicker) breedPicker.addEventListener("click", event => {
+    const chip = event.target.closest?.("[data-breed]");
+    if (!chip) return;
+    const value = chip.dataset.breed, custom = breedPicker.querySelector(".pm-breed-custom");
+    const wasOn = chip.classList.contains("is-selected");
+    breedPicker.querySelectorAll("[data-breed]").forEach(item => { const on = item === chip && !wasOn; item.classList.toggle("is-selected",on); item.setAttribute("aria-pressed",String(on)); });
+    field("breed").value = wasOn ? "" : value;
+    if (custom) { custom.hidden = wasOn || value !== "其他"; if (!custom.hidden) custom.focus?.(); }
+    update();
+  });
+  form.querySelectorAll("[data-coat-pick]").forEach(chip => chip.addEventListener("click", () => {
+    const wasOn = chip.classList.contains("is-selected");
+    form.querySelectorAll("[data-coat-pick]").forEach(item => { const on = item === chip && !wasOn; item.classList.toggle("is-selected",on); item.setAttribute("aria-pressed",String(on)); });
+    field("coat_color").value = wasOn ? "" : chip.dataset.coatPick;
+    update();
+  }));
+}
+
 /* ------------------------------------------------------------ 观察 today */
 function pmQuickCreate() {
-  return `<section class="pm-card pm-onboard"><div class="pm-onboard__art">${UI?.illustration ? UI.illustration("launch") : ""}</div><div class="pm-stack"><div><span class="pm-eyebrow">欢迎来到 PetMind</span><h2 class="pm-onboard__title">给猫咪起个名字</h2><p class="pm-card__sub">只需名字和年龄，十秒后就能开始第一次观察。品种、体重等可以稍后在「我的」中补充。</p></div>
-<form id="profile-form" class="pm-stack"><label class="pm-field"><span class="pm-label">猫咪名字 <i class=pm-req>*</i></span><input class="pm-input" name="name" required maxlength="40" placeholder="例如：豆包"></label>
-<div class="pm-form-grid"><label class="pm-field"><span class="pm-label">出生日期</span><input class="pm-input" name="birth" type="date"></label><label class="pm-field"><span class="pm-label">或年龄（月）</span><input class="pm-input" name="age_months" type="number" min="0" step="1"></label></div>
-<label class="pm-field"><span class="pm-label">性别</span><select class="pm-select" name="sex">${["未知","男孩子","女孩子"].map(v => `<option>${v}</option>`).join("")}</select></label>
-<button class="pm-btn pm-btn--primary pm-btn--block" type="submit">${pmIcon("check",18)}保存并开始</button></form><p class="pm-hint">${pmIcon("lock",14)} 已为你创建匿名游客账户，随时可在「我的」升级为邮箱账户并保留全部记录。</p></div></section>`;
+  return `<div class="pm-onboard-wrap">${pmCatForm({mode:"quick"})}</div>`;
 }
 function pmTodayStatus() {
   const summary = state.summary || {};
@@ -303,13 +542,13 @@ function pmCapture() {
   if (pmCameraStream) {
     body = `<div class="pm-shutter-row"><button class="pm-shutter is-ready" id="take-camera-photo" data-capture-cta aria-label="拍照"><span></span></button></div><div class="pm-row pm-row--center"><button type="button" class="pm-link" id="stop-camera">关闭取景，改为选择照片</button></div>`;
   } else if (!inFlow) {
-    body = `<label class="pm-btn pm-btn--primary pm-btn--hero pm-btn--block" for="photo" data-capture-cta>${pmIcon("camera",22)}拍照观察</label>${input}<div class="pm-row pm-row--center pm-row--wrap"><span class="pm-hint">支持拍照或从相册选择 · JPG / PNG / WEBP · 最大 8MB</span><button type="button" class="pm-link" id="start-camera">使用实时取景</button></div>`;
+    body = `<label class="pm-btn pm-btn--primary pm-btn--hero pm-btn--block" for="photo" data-capture-cta>${pmIcon("camera",22)}拍照观察</label>${input}<div class="pm-row pm-row--center pm-row--wrap"><span class="pm-hint">支持拍照或从相册选择 · JPG / PNG / WEBP · 最大 8MB</span></div><p class="pm-capture-tip">${UI?.pawIcon ? UI.pawIcon({size:14}) : ""}不用强迫它看镜头，趁它放松发呆或晒太阳时轻拍就好</p><div class="pm-row pm-row--center"><button type="button" class="pm-link" id="start-camera">使用实时取景</button></div>`;
   } else if (pmQualityLoading || !pmQuality) {
     body = `<div class="pm-quality-loading" role="status"><span class="pm-spinner" aria-hidden="true"></span>正在检查照片质量…</div>`;
   } else {
     const score = pmQuality.quality_score, tier = pmQualityTier(score);
     const gate = tier === "pass" && UI.qualityPassBar ? UI.qualityPassBar({score}) : UI.qualityGate({score,dimensions:pmDimensions(pmQuality.quality_checks || pmQuality.checks,score),guidance:[...(pmQuality.guidance || []),...(pmQuality.reasons || []),...(pmQuality.tips || [])]});
-    const warning = tier === "caution" ? `<div class="pm-notice pm-notice--amber">${pmIcon("alert")}<div>可信度可能下降。你仍可继续分析，或重新拍摄更清晰的正脸照片。</div></div>` : "";
+    const warning = tier === "caution" ? `<div class="pm-notice pm-notice--amber">${pmIcon("alert")}<div>这张照片有一点点不完美，结果的可信度可能会下降。可以继续分析，也可以等它放松时再拍一张更清晰的正脸。</div></div>` : "";
     const disabled = pmCannotSubmit() ? "disabled" : "";
     const actions = tier === "reject"
       ? `<label class="pm-btn pm-btn--primary pm-btn--block" for="photo" data-capture-cta>${pmIcon("camera",20)}重新拍摄</label>${input}`
@@ -320,7 +559,7 @@ function pmCapture() {
 }
 function pmAnalyzingCard() {
   const media = photo ? `<img src="${esc(photo)}" alt="正在处理的猫咪照片">` : "";
-  return `<section class="pm-card pm-analyzing-card">${UI.analyzingState({step:pmAnalysisStep,coat:state.cat?.coat_color || "ginger",photo:media,title:"正在温和地分析",subtitle:"照片质量检测 → 猫脸定位 → 48 点面部关键点 → FGS 五项评估"})}<p class="pm-hint pm-text-center">可以离开此页，任务会在后台继续，完成后可在「记录」查看。</p></section>`;
+  return `<section class="pm-card pm-analyzing-card">${UI.analyzingState({step:pmAnalysisStep,coat:pmCatCoat(state.cat),photo:media,title:"正在温和地分析",subtitle:"照片质量检测 → 猫脸定位 → 48 点面部关键点 → FGS 五项评估"})}<p class="pm-hint pm-text-center">可以离开此页，任务会在后台继续，完成后可在「记录」查看。</p></section>`;
 }
 function pmRecentTeaser() {
   if (!state.records.length) return "";
@@ -328,12 +567,25 @@ function pmRecentTeaser() {
   const spark = values.length && UI?.sparkline ? `<div class="pm-spark">${UI.sparkline(values,{width:260,height:64,label:"近 7 日观察趋势"})}</div>` : "";
   return `<section class="pm-card"><div class="pm-card__head"><div><h2 class="pm-card__title">最近观察</h2><p class="pm-card__sub">连续观察比单次结果更有参考价值</p></div><button class="pm-link" data-go="records">记录与趋势${pmIcon("chevronRight",16)}</button></div>${spark}${pmHistoryList(false,1)}</section>`;
 }
+function pmGreeting() {
+  const hour = new Date().getHours();
+  return UI?.dayGreeting ? UI.dayGreeting(hour, state.cat?.name) : {title:"你好",line:"每一点变化，都值得被看见。"};
+}
+function pmBootCard() {
+  const avatar = UI?.avatar ? `<span class="pm-boot__avatar">${UI.avatar({coat:"ginger",size:"xl",name:"PetMind"})}</span>` : "";
+  const slow = pmBootSlow ? `<p class="pm-hint">连接比平时慢一点点，再等几秒，或者直接点重试~</p><button class="pm-btn pm-btn--secondary pm-btn--sm" id="retry-connect">${pmIcon("refresh",16)}重新连接</button>` : `<p class="pm-hint">正在为你准备观察空间…</p>`;
+  return `<section class="pm-card pm-boot" aria-busy="true" role="status">${avatar}<div class="pm-boot__dots" aria-hidden="true"><i></i><i></i><i></i></div>${slow}</section>`;
+}
+function pmRecoveryCard() {
+  return `<section class="pm-card pm-recover" role="alert"><span class="pm-recover__avatar">${UI?.avatar ? UI.avatar({coat:"grey",size:"xl",name:"PetMind"}) : ""}</span><h2 class="pm-card__title">暂时没连上本地健康服务，点一下重试就好~</h2><p class="pm-card__sub">${esc(state.loadError || "")}</p><p class="pm-hint">你的猫咪档案和记录都安全地保存在服务里，连上后会自动回来。</p><button class="pm-btn pm-btn--primary pm-btn--block" id="retry-connect">${pmIcon("refresh",18)}重新连接</button></section>`;
+}
 function pmTodayPage() {
-  const sub = state.cat ? `今天也陪 ${esc(state.cat.name)} 好好观察。` : "每一点变化，都值得被看见。";
-  if (!state.cat && !state.loaded) return pmTop("观察", sub) + pmDemoNotice() + `<section class="pm-card" aria-busy="true"><div class="pm-skeleton pm-skeleton--text"></div><div class="pm-skeleton pm-skeleton--text"></div><p class="pm-hint">正在准备你的观察空间…</p></section>`;
-  if (!state.cat && state.loadError) return pmTop("观察", sub) + `<section class="pm-card pm-stack"><div class="pm-notice pm-notice--slate">${pmIcon("alert")}<div><strong>暂时无法连接服务</strong>${esc(state.loadError)}</div></div><button class="pm-btn pm-btn--primary" id="retry-connect">${pmIcon("refresh",18)}重新连接</button></section>`;
+  const greet = pmGreeting();
+  const head = pmTop(esc(greet.title), esc(greet.line));
+  if (!state.cat && !state.loaded) return head + pmDemoNotice() + pmBootCard();
+  if (!state.cat && state.loadError) return head + pmRecoveryCard();
   const main = pmAnalyzingActive ? pmAnalyzingCard() : pmCapture();
-  return pmTop("观察", sub) + `<div class="pm-stack pm-stack--lg">${pmDemoNotice()}${pmCatHeader()}${state.cat ? `<div class="pm-today-grid"><div class="pm-today-grid__main">${main}</div><div class="pm-stack pm-today-grid__side">${pmTodayStatus()}${pmRecentTeaser()}</div></div>` : main}</div>`;
+  return head + `<div class="pm-stack pm-stack--lg">${pmDemoNotice()}${pmCatHeader()}${state.cat ? `<div class="pm-today-grid"><div class="pm-today-grid__main">${main}</div><div class="pm-stack pm-today-grid__side">${pmTodayStatus()}${pmRecentTeaser()}</div></div>` : main}</div>`;
 }
 
 /* -------------------------------------------------------- 记录 records */
@@ -517,25 +769,28 @@ function pmModelStatus() {
 function pmMePage() {
   const registered = api.tokens?.user_kind === "registered";
   const weekly = state.eventsSummary?.weekly_valid_health_observations;
-  const cats = state.cats.map(cat => `<li class="pm-list__item">${pmAvatar(cat,"sm")}<span class="pm-grow"><span class="pm-list__title">${esc(cat.name)}${cat.id === state.cat?.id ? ` <span class="pm-pill pm-pill--sage">当前</span>` : ""}</span><span class="pm-list__desc">${esc(pmCatMeta(cat))}</span></span><button type="button" class="pm-btn pm-btn--secondary pm-btn--sm" data-edit-cat="${esc(cat.id)}">${pmIcon("edit",16)}编辑</button></li>`).join("");
+  const cats = state.cats.map(cat => `<li class="pm-list__item">${pmAvatar(cat,"sm")}<span class="pm-grow"><span class="pm-list__title">${esc(cat.name)}${cat.id === state.cat?.id ? ` <span class="pm-pill pm-pill--sage">当前</span>` : ""}</span><span class="pm-list__desc">${esc(pmCatMeta(cat))}</span>${pmAgePill(cat)}</span><button type="button" class="pm-btn pm-btn--secondary pm-btn--sm" data-edit-cat="${esc(cat.id)}">${pmIcon("edit",16)}编辑</button></li>`).join("");
   const pilot = state.pilot?.enabled && !state.pilot.invited ? `<section class="pm-card pm-stack"><h2 class="pm-card__title">试用邀请</h2><div class="pm-row pm-row--wrap"><input class="pm-input pm-grow" id="pilot-code" autocomplete="off" placeholder="输入邀请码"><button class="pm-btn pm-btn--secondary" id="claim-pilot">激活邀请</button></div></section>` : "";
   return pmTop("我的","猫咪档案、账户、隐私与服务状态都在这里。") + `<div class="pm-stack pm-stack--lg">
-<section aria-label="猫咪档案"><h2 class="pm-section-label">猫咪档案</h2>${cats ? `<ul class="pm-list">${cats}</ul>` : `<p class="pm-hint">还没有猫咪档案。</p>`}<button type="button" class="pm-btn pm-btn--tonal pm-btn--block pm-me-add" data-go="new-cat">${pmIcon("plus",18)}添加猫咪</button></section>
+<section aria-label="猫咪档案"><h2 class="pm-section-label">猫咪档案</h2>${cats ? `<ul class="pm-list">${cats}</ul>` : `<p class="pm-hint">还没有猫咪档案，添加第一只，一起温柔守护它吧。</p>`}<button type="button" class="pm-btn pm-btn--tonal pm-btn--block pm-me-add" data-go="new-cat">${pmIcon("plus",18)}添加猫咪</button></section>
 <section class="pm-card pm-account" aria-label="账户状态"><div class="pm-account__who"><span class="pm-account__avatar">${pmIcon("user",22)}</span><div class="pm-account__text"><span class="pm-pill ${registered ? "pm-pill--sage" : "pm-pill--outline"}">${registered ? "邮箱账户" : "游客账户"}</span><h2 class="pm-card__title">${registered ? esc(api.tokens?.email) : "升级为邮箱账户"}</h2><p class="pm-card__sub">${registered ? "已登录，可在其他设备登录查看同一份记录。" : "注册后会保留当前猫咪档案与观察记录，并可在其他设备登录。"}</p></div></div>${registered ? `<button class="pm-btn pm-btn--secondary" id="logout">${pmIcon("logout",18)}退出登录</button>` : `<button class="pm-btn pm-btn--primary" id="auth">注册或登录</button>`}</section>${pilot}
 <div class="pm-grid pm-grid--2 pm-me-grid"><section class="pm-card"><h2 class="pm-card__title">本周有效健康观察</h2><strong class="pm-num pm-big-num">${weekly ?? 0}</strong><p class="pm-hint">仅统计真实、成功且质量合格的观察。</p></section>${pmModelStatus()}</div>
 <section class="pm-card pm-stack" aria-label="隐私与授权"><h2 class="pm-card__title">隐私与授权</h2><div class="pm-row pm-row--between"><div><strong>允许用于改善 AI</strong><p class="pm-card__sub">与单次分析授权完全独立，默认关闭，可随时关闭。</p></div><button class="pm-switch" id="training" role="switch" aria-checked="${state.training}" aria-label="允许用于改善 AI"><span></span></button></div><p class="pm-text-secondary">照片仅按你的单次授权完成分析。单条记录可在结果页删除；猫咪档案可在编辑页删除；也可以一次删除全部个人数据。</p><div class="pm-row pm-row--wrap"><button class="pm-btn pm-btn--danger" id="clear">${pmIcon("trash",18)}删除全部个人数据</button></div></section>
 ${UI.disclaimer ? UI.disclaimer() : ""}</div>`;
 }
+const pmProfileCat = () => profileNew ? null : state.cats.find(cat => cat.id === profileCatId) || state.cat || null;
 function pmProfile() {
-  const cat = profileNew ? {} : state.cat || {};
-  const isNew = profileNew || !state.cat;
-  const field = (name,label,type,value) => `<label class="pm-field"><span class="pm-label">${label}</span><input class="pm-input" name="${name}" type="${type}" ${type === "number" ? "step=\"any\"" : ""} value="${esc(value ?? "")}"></label>`;
-  return pmTop(isNew ? "新增猫咪档案" : "编辑猫咪档案","资料只用于组织属于这只猫咪的观察记录。") +
-    `<div class="pm-stack"><button type="button" class="pm-link pm-back" data-go="me">${pmIcon("chevronLeft",16)}返回我的</button><form id="profile-form" class="pm-card pm-stack"><div class="pm-form-grid">${field("name","猫咪名称 <i class=pm-req>*</i>","text",cat.name)}${field("birth","出生日期","date",cat.birth_date || cat.birth)}${field("age_months","年龄（月）","number",cat.age_months)}${field("breed","品种","text",cat.breed)}${field("coat_color","毛色","text",cat.coat_color)}<label class="pm-field"><span class="pm-label">毛长</span><select class="pm-select" name="coat_length">${[["unknown","未知"],["short","短毛"],["long","长毛"]].map(([v,l]) => `<option value="${v}" ${v === (cat.coat_length || "unknown") ? "selected" : ""}>${l}</option>`).join("")}</select></label><label class="pm-field"><span class="pm-label">性别</span><select class="pm-select" name="sex">${["男孩子","女孩子","未知"].map(l => `<option value="${l}" ${l === (cat.sex || "未知") ? "selected" : ""}>${l}</option>`).join("")}</select></label><label class="pm-field"><span class="pm-label">绝育状态</span><select class="pm-select" name="neutered">${["未知","已绝育","未绝育"].map(v => `<option ${v === cat.neutered ? "selected" : ""}>${v}</option>`).join("")}</select></label>${field("weight","体重（kg）","number",cat.weight)}${field("condition","慢性疾病","text",cat.chronic_conditions || cat.condition)}${field("surgery","近期手术","text",cat.recent_surgery || cat.surgery)}</div><div class="pm-row pm-row--between">${isNew ? "<span></span>" : `<button type="button" class="pm-btn pm-btn--danger-soft" id="delete-cat">${pmIcon("trash",18)}删除这只猫咪</button>`}<button class="pm-btn pm-btn--primary" type="submit">保存档案</button></div></form></div>`;
+  const cat = pmProfileCat();
+  return pmTop(cat ? `编辑 ${esc(cat.name)} 的档案` : "新增猫咪档案", cat ? "改好后点保存，变化会立刻同步到观察和记录。" : "填几项基本信息，就能一起温柔守护它。") +
+    `<div class="pm-stack"><button type="button" class="pm-link pm-back" data-go="me">${pmIcon("chevronLeft",16)}返回我的</button>${pmCatForm({mode:"full",cat})}</div>`;
 }
 
 /* ---------------------------------------------------------------- shell */
+let pmRenderedPage = null;
 function render() {
+  // Keep an in-progress cat form only when re-rendering the same page (navigation always starts clean).
+  if (page === pmRenderedPage) pmSnapshotCatForm();
+  pmRenderedPage = page;
   const content = page === "records" ? pmRecordsPage() : page === "me" ? pmMePage() : page === "profile" ? pmProfile() : page === "result" ? pmResultPage() || pmTodayPage() : pmTodayPage();
   const active = pmActiveNav();
   const shell = `<div class="pm-app">${UI.rail({active})}<main class="pm-main"><div class="pm-content pm-enter" data-page="${page}">${content}</div></main>${UI.tabBar({active})}</div>`;
@@ -577,7 +832,7 @@ async function pmRunQuality(file) {
     render();
   } catch (error) {
     if (photoFile !== file) return;
-    pmQualityLoading = false; resetCapture(); render(); toast("照片质量检查失败：" + err(error));
+    pmQualityLoading = false; resetCapture(); render(); toast("这张照片暂时没检查成功，换一张或稍后再试就好~ " + err(error));
   }
 }
 async function pmOpenCamera() {
@@ -656,27 +911,74 @@ async function bindAutomaticLocalization() {
 }
 
 /* ------------------------------------------------------ account & data */
+const pmCatFieldLabels = {name:"名字",birth_date:"出生日期",age_months:"年龄",weight_kg:"体重",breed:"品种",coat_color:"毛色",chronic_conditions:"慢性疾病",recent_surgery:"近期手术",sex:"性别"};
+/** Turn a FastAPI 422 detail array into one warm, specific sentence. */
+function pmCatApiError(error) {
+  const detail = Array.isArray(error?.detail) ? error.detail : null;
+  if (error?.status === 422 && detail?.length) {
+    const first = detail[0] || {}, field = (first.loc || []).slice(-1)[0];
+    if (field === "weight_kg") return "体重需要在 0.1–30 kg 之间哦";
+    if (field === "birth_date" || /future/.test(first.msg || "")) return "生日不能晚于今天哦";
+    if (field === "age_months") return "年龄最多 30 岁哦";
+    if (pmCatFieldLabels[field]) return `「${pmCatFieldLabels[field]}」好像不太对，再检查一下吧`;
+    if (/birth_date or age_months/.test(first.msg || "")) return "告诉我们它大概几岁吧";
+  }
+  if (error?.status === 422 && /birth_date or age_months/.test(String(error?.detail || ""))) return "告诉我们它大概几岁吧";
+  return err(error);
+}
+function pmShowCatErrors(form, errors, message) {
+  const slots = typeof form?.querySelectorAll === "function" ? form.querySelectorAll("[data-error-for]") : [];
+  slots.forEach?.(slot => { slot.textContent = errors[slot.dataset.errorFor] || ""; });
+  const formError = typeof form?.querySelector === "function" ? form.querySelector("[data-form-error]") : null;
+  if (formError) formError.textContent = message || "";
+  const first = Object.keys(errors)[0];
+  if (first && typeof form?.querySelector === "function") {
+    const target = form.querySelector(first === "age" ? "[data-age-panel]:not([hidden]) input" : `[name="${first}"]`);
+    target?.focus?.(); target?.scrollIntoView?.({block:"center",behavior:"smooth"});
+  }
+}
 async function pmSaveProfile(event) {
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(event.target));
-  const body = {
-    name:(data.name || "").trim(),
-    sex:({男孩子:"male",女孩子:"female",未知:"unknown"})[data.sex] || "unknown",
-    birth_date:data.birth || null,
-    age_months:data.age_months ? Number(data.age_months) : null,
-    breed:data.breed || null, coat_color:data.coat_color || null, coat_length:data.coat_length || "unknown",
-    neutered:({已绝育:true,未绝育:false,未知:null})[data.neutered] ?? null,
-    weight_kg:data.weight ? Number(data.weight) : null,
-    chronic_conditions:data.condition || null, recent_surgery:data.surgery || null,
-  };
-  if (!body.name) { toast("请填写猫咪名字"); return; }
-  if (!body.birth_date && !body.age_months) { toast("请填写出生日期或年龄"); return; }
+  event?.preventDefault?.();
+  if (pmSavingCat) return;
+  const form = event?.currentTarget && typeof event.currentTarget.querySelector === "function" ? event.currentTarget : event?.target || $("#profile-form");
+  const editing = page === "profile" ? pmProfileCat() : null;
+  const creating = !editing;
+  const {body, errors} = pmCatPayload(pmReadCatForm(form), {creating});
+  if (Object.keys(errors).length) {
+    pmShowCatErrors(form, errors, "还差一点点，补全标出的地方就好~");
+    toast(Object.values(errors)[0]);
+    return;
+  }
+  pmShowCatErrors(form, {}, "");
+  const submit = typeof form?.querySelector === "function" ? form.querySelector("[data-cat-submit]") : null;
+  pmSavingCat = true;
+  if (submit) { submit.disabled = true; submit.classList?.add("is-loading"); submit.setAttribute?.("aria-busy","true"); }
   try {
-    const creating = profileNew || !state.cat;
-    const saved = creating ? await api.createCat(body) : await api.updateCat(state.cat.id,body);
-    state.cat = catFrom(saved); profileNew = false; pmSafeTrack("create_cat",{cat_id:saved.id});
-    await refresh(); go(creating ? "today" : "me"); toast("档案已保存");
-  } catch (error) { toast(err(error)); }
+    const saved = creating ? await api.createCat(body) : await api.updateCat(editing.id, body);
+    const cat = catFrom({...body, ...saved});
+    const index = state.cats.findIndex(item => item.id === cat.id);
+    if (index >= 0) state.cats[index] = cat; else state.cats.push(cat);
+    pmCatDraft = null; profileNew = false; state.loaded = true; state.loadError = null;
+    if (form?.dataset?.catKey) delete form.dataset.catKey; // a saved form is never restored as a draft
+    if (creating || state.cat?.id === cat.id) {
+      const switched = state.cat?.id !== cat.id;
+      state.cat = cat; pmStore.set(PM_SELECTED_CAT_KEY, cat.id);
+      if (switched) { state.records = []; state.nextCursor = null; state.summary = null; pmTrendData = null; result = null; resetCapture(); }
+    }
+    if (creating) pmSafeTrack("create_cat",{cat_id:cat.id}); // the events API only accepts its fixed funnel names
+    go(creating ? "today" : "me");
+    toast(creating ? `欢迎 ${cat.name} 来到 PetMind！以后一起温柔守护它` : `${cat.name} 的档案已更新`, creating ? "celebrate" : "");
+    if (state.cat?.id === cat.id) {
+      try { await loadCatData(cat.id); if (state.cat?.id === cat.id) render(); } catch (_) {}
+    }
+  } catch (error) {
+    const message = pmCatApiError(error);
+    if (form?.isConnected !== false) pmShowCatErrors(form, {}, `没能保存：${message}`);
+    toast(`没能保存：${message}`);
+  } finally {
+    pmSavingCat = false;
+    if (submit?.isConnected) { submit.disabled = false; submit.classList?.remove("is-loading"); submit.removeAttribute?.("aria-busy"); }
+  }
 }
 function pmAuthModal() {
   const root = $("#modal-root");
@@ -739,15 +1041,16 @@ function bind() {
   const on = (selector, event, handler) => { const element = $(selector); if (element) element[event] = handler; };
   document.querySelectorAll("[data-go]").forEach(button => { button.onclick = () => go(button.dataset.go); });
   document.querySelectorAll("[data-cat-sheet]").forEach(button => { button.onclick = openSheet; });
-  document.querySelectorAll("[data-edit-cat]").forEach(button => { button.onclick = async () => { await selectCat(button.dataset.editCat); go("profile"); }; });
+  document.querySelectorAll("[data-edit-cat]").forEach(button => { button.onclick = () => { profileCatId = button.dataset.editCat; pmCatDraft = null; profileNew = false; go("profile"); }; });
   document.querySelectorAll("[data-record]").forEach(button => { button.onclick = () => { result = state.records.find(row => row.id === button.dataset.record); go("result"); }; });
   document.querySelectorAll("[data-history-toggle]").forEach(button => { button.onclick = () => { const item = button.closest?.(".pm-history-item"); if (!item) return; const open = !item.classList.contains("is-open"); item.classList.toggle("is-open",open); button.setAttribute("aria-expanded",String(open)); }; });
   document.querySelectorAll("[data-range]").forEach(button => { button.onclick = () => { const value = button.dataset.range; pmRange = value === "all" ? "all" : Number(value); pmTrendData = null; pmLoadTrends(); render(); }; });
   document.querySelectorAll("[data-filter-risk]").forEach(button => { button.onclick = () => { pmHistoryRisk = button.dataset.filterRisk; render(); }; });
   document.querySelectorAll("[data-filter-status]").forEach(button => { button.onclick = () => { pmHistoryStatus = button.dataset.filterStatus; render(); }; });
-  on("#retry-connect","onclick",() => refresh());
+  on("#retry-connect","onclick",pmReconnect);
   on("#auth","onclick",pmAuthModal);
   on("#profile-form","onsubmit",pmSaveProfile);
+  bindCatForm($("#profile-form"));
   on("#load-more","onclick",loadMore);
   on("#photo","onchange",event => pmPreparePhoto(event.target.files?.[0]));
   on("#consent","onchange",event => { pmAnalysisConsent = event.target.checked; });
@@ -774,7 +1077,11 @@ function bind() {
     } catch (error) { toast("无法读取原图，请重新选择照片。" + err(error)); }
   });
   on("#delete-record","onclick",() => pmDeleteResult(result));
-  on("#delete-cat","onclick",() => pmConfirm("删除猫咪档案？","这只猫咪的档案和全部关联记录将被删除。",async () => { await api.deleteCat(state.cat.id); state.cat = null; await refresh(); go("me"); }));
+  on("#delete-cat","onclick",() => { const target = pmProfileCat(); if (!target) return; pmConfirm(`删除 ${target.name} 的档案？`,"这只猫咪的档案和全部关联记录将被删除，且无法恢复。",async () => {
+    await api.deleteCat(target.id); state.cats = state.cats.filter(cat => cat.id !== target.id); pmCatDraft = null; profileCatId = null;
+    if (state.cat?.id === target.id) { state.cat = null; pmStore.set(PM_SELECTED_CAT_KEY, null); }
+    await refresh(); go("me");
+  }); });
   on("#training","onclick",async event => {
     const control = event.currentTarget, next = control.getAttribute("aria-checked") !== "true";
     try { await api.updateConsent(next); state.training = next; control.setAttribute("aria-checked",String(next)); toast("训练授权偏好已保存"); } catch (error) { toast(err(error)); }
