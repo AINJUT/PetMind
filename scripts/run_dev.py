@@ -1,14 +1,16 @@
 """Run the SQLite development application and its workers as one supervised stack."""
 import argparse
+import ipaddress
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess
 import sys
 import time
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / 'backend'
@@ -60,14 +62,14 @@ def _maybe_reexec_in_venv() -> None:
     raise SystemExit(subprocess.call([str(preferred), str(Path(__file__).resolve()), *sys.argv[1:]], env=env))
 
 
-def require_free_ports(ports):
+def require_free_ports(ports, host='127.0.0.1'):
     sockets = []
     try:
         for port in ports:
             server = socket.socket()
             sockets.append(server)
             try:
-                server.bind(('127.0.0.1', port))
+                server.bind((host, port))
             except OSError:
                 raise RuntimeError(f'端口 {port} 已被占用。请先确认已有服务，不会自动终止其他进程。') from None
     finally:
@@ -94,7 +96,9 @@ def wait_ready(url, children, timeout=30):
             if child.poll() is not None:
                 raise RuntimeError(f'{name} 已退出，请查看启动日志。')
         try:
-            with urlopen(url, timeout=1) as response:
+            # Ignore HTTP(S)_PROXY here: a local readiness probe must never be
+            # sent to Clash/VPN software instead of the process we started.
+            with build_opener(ProxyHandler({})).open(url, timeout=1) as response:
                 if response.status == 200:
                     return
         except (URLError, TimeoutError, OSError):
@@ -103,16 +107,57 @@ def wait_ready(url, children, timeout=30):
     raise RuntimeError('服务未在30秒内就绪，请检查数据库、存储和日志。')
 
 
+def _is_real_lan_ipv4(value: str) -> bool:
+    """Accept RFC1918 LAN addresses, excluding loopback/link-local/Fake-IP."""
+    try:
+        address = ipaddress.IPv4Address(value)
+    except ipaddress.AddressValueError:
+        return False
+    if address.is_loopback or address.is_link_local or address in ipaddress.IPv4Network('198.18.0.0/15'):
+        return False
+    return any(address in network for network in (
+        ipaddress.IPv4Network('10.0.0.0/8'),
+        ipaddress.IPv4Network('172.16.0.0/12'),
+        ipaddress.IPv4Network('192.168.0.0/16'),
+    ))
+
+
+def lan_ipv4_addresses() -> list[str]:
+    """Best-effort cross-platform discovery without selecting virtual Fake-IP."""
+    candidates = set()
+    for hostname in {socket.gethostname(), socket.getfqdn()}:
+        try:
+            candidates.update(item[4][0] for item in socket.getaddrinfo(hostname, None, socket.AF_INET))
+        except socket.gaierror:
+            pass
+    if os.name == 'nt':
+        try:
+            result = subprocess.run(['ipconfig'], capture_output=True, text=True, encoding='utf-8', errors='ignore', check=False)
+            candidates.update(re.findall(r'(?:IPv4[^:]*|IPv4 地址[^:]*):\s*([0-9.]+)', result.stdout, flags=re.IGNORECASE))
+        except OSError:
+            pass
+    else:
+        try:
+            result = subprocess.run(['hostname', '-I'], capture_output=True, text=True, check=False)
+            candidates.update(result.stdout.split())
+        except OSError:
+            pass
+    return sorted((address for address in candidates if _is_real_lan_ipv4(address)), key=lambda value: tuple(map(int, value.split('.'))))
+
+
 def main():
     _maybe_reexec_in_venv()
     parser = argparse.ArgumentParser(description='PetMind SQLite 本机主应用（默认自动启用本地视觉模型）')
     parser.add_argument('--api-port', type=int, default=8000)
     parser.add_argument('--web-port', type=int, default=5173)
+    parser.add_argument('--lan', action='store_true', help='Expose the single web/proxy port on the local Wi-Fi LAN')
+    parser.add_argument('--web-host', '--host', dest='web_host', default=None, help='Web/proxy bind address (defaults to 0.0.0.0 with --lan)')
     parser.add_argument('--smoke', action='store_true', help='启动并检查就绪后停止，不调用模型')
     parser.add_argument('--browse-only', action='store_true', help='仅启动网页和API，不运行观察或清理Worker')
     args = parser.parse_args()
     if not all(1024 <= p <= 65535 for p in (args.api_port, args.web_port)) or args.api_port == args.web_port:
         parser.error('请使用两个不同的1024至65535端口')
+    web_host = args.web_host or ('0.0.0.0' if args.lan else '127.0.0.1')
     children = []
 
     def interrupted(_signum, _frame):
@@ -120,7 +165,8 @@ def main():
 
     signal.signal(signal.SIGTERM, interrupted)
     try:
-        require_free_ports([args.api_port, args.web_port])
+        require_free_ports([args.api_port])
+        require_free_ports([args.web_port], web_host)
         os.chdir(BACKEND)
         sys.path.insert(0, str(BACKEND))
         from petmind.ai.local_vision import local_vision_capability
@@ -134,6 +180,8 @@ def main():
         env.update(
             PETMIND_DATABASE_URL=settings.database_url,
             PETMIND_RATE_LIMIT_BACKEND='memory',
+            PETMIND_AUTH_RATE_LIMIT_PER_MINUTE='1000',
+            PETMIND_ANALYSIS_RATE_LIMIT_PER_MINUTE='1000',
             PETMIND_PUBLIC_API_BASE_URL=f'http://127.0.0.1:{args.api_port}',
             PETMIND_CORS_ORIGINS=f'http://127.0.0.1:{args.web_port},http://localhost:{args.web_port}',
         )
@@ -155,7 +203,7 @@ def main():
         subprocess.run([sys.executable, '-m', 'alembic', 'upgrade', 'head'], cwd=BACKEND, env=env, check=True)
         commands = [
             ('API', [sys.executable, '-m', 'uvicorn', 'petmind.main:app', '--host', '127.0.0.1', '--port', str(args.api_port)], BACKEND),
-            ('网页', [sys.executable, str(ROOT / 'scripts/serve_web.py'), '--port', str(args.web_port), '--api-port', str(args.api_port)], ROOT),
+            ('网页', [sys.executable, str(ROOT / 'scripts/serve_web.py'), '--host', web_host, '--port', str(args.web_port), '--api-port', str(args.api_port)], ROOT),
             ('观察任务', [sys.executable, '-m', 'petmind.worker'], BACKEND),
             ('照片清理', [sys.executable, '-m', 'petmind.cleanup'], BACKEND),
         ]
@@ -166,6 +214,13 @@ def main():
         wait_ready(f'http://127.0.0.1:{args.api_port}/api/v1/health/ready', children)
         wait_ready(f'http://127.0.0.1:{args.web_port}/', children)
         print(f'主应用已就绪：http://127.0.0.1:{args.web_port}/', flush=True)
+        if args.lan or web_host in {'0.0.0.0', '::'}:
+            addresses = lan_ipv4_addresses()
+            if addresses:
+                for address in addresses:
+                    print(f'手机（同一 Wi-Fi）：http://{address}:{args.web_port}/', flush=True)
+            else:
+                print('未找到可用的私有 LAN IPv4 地址；请确认电脑与手机已连接同一 Wi-Fi。', flush=True)
         if args.browse_only:
             print('当前仅浏览模式，未启动观察与清理Worker，不能处理新的评分任务。', flush=True)
         print('SQLite本地模式。关闭此终端或按Ctrl+C会停止本次启动的全部服务。', flush=True)
