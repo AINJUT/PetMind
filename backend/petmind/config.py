@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     access_token_ttl_minutes: int = Field(default=30, ge=5, le=1440)
     refresh_token_ttl_days: int = Field(default=30, ge=1, le=365)
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+    cors_origin_regex: str = (
+        r"^https?://(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|"
+        r"192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2})(?::\d{1,5})?$"
+    )
     public_api_base_url: str = "http://127.0.0.1:8000"
     storage_backend: str = "local"
     local_storage_root: str = "./data/media"

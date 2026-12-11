@@ -1,6 +1,6 @@
 from datetime import date, datetime
-from decimal import Decimal
-from typing import Any, Dict, List, Literal, Optional, Tuple, Union
+from decimal import Decimal, InvalidOperation
+from typing import Any, Dict, List, Literal, Optional, Tuple
 from enum import Enum
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
@@ -62,9 +62,70 @@ class ConsentOut(ORMModel):
     training_consent_at: Optional[datetime]
 
 
+def _blank_to_none(value):
+    """Treat browser form blanks as absent optional values, not bad data."""
+    if isinstance(value, str):
+        value = value.strip()
+        return value or None
+    return value
+
+
+def _normalize_age_months(value):
+    value = _blank_to_none(value)
+    if value is None or isinstance(value, bool):
+        return value
+    try:
+        decimal_value = Decimal(str(value))
+        if decimal_value.is_finite() and decimal_value == decimal_value.to_integral_value():
+            return int(decimal_value)
+    except (InvalidOperation, ValueError):
+        pass
+    return value
+
+
+_SEX_VALUES = {"男": "male", "男孩": "male", "男孩子": "male", "公": "male", "male": "male",
+               "女": "female", "女孩": "female", "女孩子": "female", "母": "female", "female": "female",
+               "未知": "unknown", "unknown": "unknown"}
+_COAT_LENGTH_VALUES = {"短毛": "short", "short": "short", "长毛": "long", "long": "long", "未知": "unknown", "unknown": "unknown"}
+
+
+def _normalize_sex(value, default=None):
+    value = _blank_to_none(value)
+    if value is None:
+        return default
+    return _SEX_VALUES.get(value.lower() if isinstance(value, str) else value, value)
+
+
+def _normalize_coat_length(value):
+    value = _blank_to_none(value)
+    if value is None:
+        return None
+    return _COAT_LENGTH_VALUES.get(value.lower() if isinstance(value, str) else value, value)
+
+
+def _normalize_neutered(value):
+    value = _blank_to_none(value)
+    if isinstance(value, str):
+        normalized = value.lower()
+        if normalized in {"yes", "true", "已绝育", "是"}:
+            return True
+        if normalized in {"no", "false", "未绝育", "否"}:
+            return False
+        if normalized in {"unknown", "未知"}:
+            return None
+    return value
+
+
+def _normalize_cat_aliases(data):
+    if isinstance(data, dict) and "recent_surgery" not in data and "recent_surgery_note" in data:
+        data = dict(data)
+        data["recent_surgery"] = data["recent_surgery_note"]
+    return data
+
+
 class CatCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    sex: Literal["male", "female", "unknown"]
+    sex: Literal["male", "female", "unknown"] = "unknown"
     birth_date: Optional[date] = None
     age_months: Optional[int] = Field(default=None, ge=0, le=360)
     breed: Optional[str] = Field(default=None, max_length=100)
@@ -73,14 +134,54 @@ class CatCreate(BaseModel):
     neutered: Optional[bool] = None
     weight_kg: Optional[Decimal] = Field(default=None, gt=0, le=30)
     chronic_conditions: Optional[str] = Field(default=None, max_length=2000)
-    recent_surgery: Optional[Union[str, bool]] = Field(default=None, max_length=2000)
+    recent_surgery: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_aliases(cls, data):
+        return _normalize_cat_aliases(data)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def normalize_name(cls, value):
+        return _blank_to_none(value) or ""
+
+    @field_validator("breed", "coat_color", "chronic_conditions", "recent_surgery", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("birth_date", "weight_kg", mode="before")
+    @classmethod
+    def normalize_optional_values(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("age_months", mode="before")
+    @classmethod
+    def normalize_age(cls, value):
+        return _normalize_age_months(value)
+
+    @field_validator("sex", mode="before")
+    @classmethod
+    def normalize_sex(cls, value):
+        return _normalize_sex(value, default="unknown")
+
+    @field_validator("coat_length", mode="before")
+    @classmethod
+    def normalize_coat_length(cls, value):
+        return _normalize_coat_length(value)
+
+    @field_validator("neutered", mode="before")
+    @classmethod
+    def normalize_neutered(cls, value):
+        return _normalize_neutered(value)
 
     @field_validator("recent_surgery", mode="before")
     @classmethod
     def normalize_recent_surgery(cls, value):
         if isinstance(value, bool):
             return "有" if value else "无"
-        return value
+        return _blank_to_none(value)
 
     @model_validator(mode="after")
     def validate_birth_date(self):
@@ -102,14 +203,54 @@ class CatUpdate(BaseModel):
     neutered: Optional[bool] = None
     weight_kg: Optional[Decimal] = Field(default=None, gt=0, le=30)
     chronic_conditions: Optional[str] = Field(default=None, max_length=2000)
-    recent_surgery: Optional[Union[str, bool]] = Field(default=None, max_length=2000)
+    recent_surgery: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_aliases(cls, data):
+        return _normalize_cat_aliases(data)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def normalize_name(cls, value):
+        return _blank_to_none(value) or ""
+
+    @field_validator("breed", "coat_color", "chronic_conditions", "recent_surgery", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("birth_date", "weight_kg", mode="before")
+    @classmethod
+    def normalize_optional_values(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("age_months", mode="before")
+    @classmethod
+    def normalize_age(cls, value):
+        return _normalize_age_months(value)
+
+    @field_validator("sex", mode="before")
+    @classmethod
+    def normalize_sex(cls, value):
+        return _normalize_sex(value)
+
+    @field_validator("coat_length", mode="before")
+    @classmethod
+    def normalize_coat_length(cls, value):
+        return _normalize_coat_length(value)
+
+    @field_validator("neutered", mode="before")
+    @classmethod
+    def normalize_neutered(cls, value):
+        return _normalize_neutered(value)
 
     @field_validator("recent_surgery", mode="before")
     @classmethod
     def normalize_recent_surgery(cls, value):
         if isinstance(value, bool):
             return "有" if value else "无"
-        return value
+        return _blank_to_none(value)
 
     @model_validator(mode="after")
     def validate_birth_date(self):
