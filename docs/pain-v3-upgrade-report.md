@@ -1,8 +1,8 @@
 # Cat Pain Recognition Model v3 Upgrade Report (`pain-v3`)
 
-Date: 2026-12-11  
-Hardware: NVIDIA GeForce RTX 3060 Laptop GPU (6 GB VRAM, CUDA 12.1 / PyTorch 2.5.1+cu121, AMP fp16)  
-Dataset: `cat pain.v1i.coco.zip` (2,040 images / 2,058 cat-face bounding boxes; extracted outside Git repo)  
+Date: 2026-12-11
+Hardware: NVIDIA GeForce RTX 3060 Laptop GPU (6 GB VRAM, CUDA 12.1 / PyTorch 2.5.1+cu121, AMP fp16)
+Dataset: `cat pain.v1i.coco.zip` (2,040 images / 2,058 cat-face bounding boxes; extracted outside Git repo)
 Code & Artifacts:
 - Training / CV / Calibration / Export pipeline: [`research/coco-v1/train_pain_v3.py`](../research/coco-v1/train_pain_v3.py)
 - Apples-to-apples E2E SSD & GT evaluation: [`research/coco-v1/eval_pain_v3.py`](../research/coco-v1/eval_pain_v3.py)
