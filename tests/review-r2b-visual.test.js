@@ -92,7 +92,7 @@ test("local-vision results get the calibrated risk hero, local provenance copy a
   const html = probe.resultPage();
   assert.match(html, /class="pm-risk-hero" data-risk="high"/);
   assert.match(html, /AI 可信度 <b>96%<\/b>/);
-  assert.match(html, /疼痛信号 74%/);
+  assert.match(html, /疼痛信号 <b>74%<\/b>/);
   assert.match(html, /本地模型观察参考/);
   assert.doesNotMatch(html, /AI 看图服务生成/);
   assert.match(html, /额外的几何线索/, "non-duplicated cues still render");
@@ -118,4 +118,11 @@ test("capture-panel quality grid stays two columns so dimension labels never sta
   assert.match(css, /\.pm-capture-card__panel \.pm-quality-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
   assert.match(css, /\.pm-kv > span:first-child \{[^}]*white-space: nowrap/);
   assert.match(css, /\.pm-filters \.pm-chip-group \{ flex-wrap: wrap;/);
+});
+
+test('risk hero notes set their figure in bold like the other meta figures, and stay escaped', () => {
+  const UI = require('../ui-kit.js');
+  const html = UI.riskHero({ level: 'low', note: '疼痛信号 <i>1%' });
+  assert.match(html, /疼痛信号 <b>&lt;i&gt;1%<\/b>/);
+  assert.match(UI.riskHero({ level: 'low', note: '单段' }), /<span>单段<\/span>/);
 });

@@ -76,6 +76,9 @@
         const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
         const sx=canvas.width/localization.image_width,sy=canvas.height/localization.image_height;
         const unit=Math.max(1,Math.min(canvas.width,canvas.height)/320);
+        // Image pixels per on-screen CSS pixel: a 1024px photo shown 300px wide on a phone must
+        // not shrink its landmarks below a legible ~3.5px dot, so marks scale with the display too.
+        const shown=Number(canvas.clientWidth)||0, px=shown>0?Math.max(1,canvas.width/shown):1;
         call(ctx,'save');
         for(const [x1,y1,x2,y2] of localization.boxes||[]){
           const bx=x1*sx,by=y1*sy,bw=(x2-x1)*sx,bh=(y2-y1)*sy;
@@ -83,21 +86,21 @@
           ctx.fillStyle='rgba(20,28,24,.16)';
           if(typeof ctx.fillRect==='function'){ctx.fillRect(0,0,canvas.width,by);ctx.fillRect(0,by+bh,canvas.width,canvas.height-by-bh);ctx.fillRect(0,by,bx,bh);ctx.fillRect(bx+bw,by,canvas.width-bx-bw,bh);}
           // ivory halo stroke (path based) under the crisp ink stroke
-          ctx.strokeStyle='rgba(255,250,240,.92)';ctx.lineWidth=unit*5;
+          ctx.strokeStyle='rgba(255,250,240,.92)';ctx.lineWidth=Math.max(unit*5,px*3.5);
           if(typeof ctx.rect==='function'){ctx.beginPath();ctx.rect(bx,by,bw,bh);call(ctx,'stroke');}
-          ctx.strokeStyle='#2F6B57';ctx.lineWidth=Math.max(2,unit*2);
+          ctx.strokeStyle='#2F6B57';ctx.lineWidth=Math.max(2,unit*2,px*1.5);
           ctx.strokeRect(bx,by,bw,bh);
-          ctx.strokeStyle='#C8A26A';ctx.lineWidth=Math.max(2,unit*3);ctx.lineCap='round';
+          ctx.strokeStyle='#C8A26A';ctx.lineWidth=Math.max(2,unit*3,px*2.2);ctx.lineCap='round';
           corners(ctx,bx,by,bx+bw,by+bh,Math.min(bw,bh)*0.16);
         }
         if(localization.box){
           const [x1,y1,x2,y2]=localization.box;
-          const r=Math.max(2,unit*2.6);
+          const r=Math.max(2,unit*2.6,px*3.4);
           (localization.points||[]).forEach(([x,y],index)=>{
             ctx.beginPath();ctx.arc((x1+x*(x2-x1))*sx,(y1+y*(y2-y1))*sy,r,0,Math.PI*2);
-            ctx.shadowColor='rgba(20,28,24,.55)';ctx.shadowBlur=unit*3;
+            ctx.shadowColor='rgba(20,28,24,.55)';ctx.shadowBlur=Math.max(unit*3,px*2.5);
             ctx.fillStyle=groupColor(index);ctx.fill();
-            ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,252,246,.95)';ctx.lineWidth=Math.max(1,unit*1.1);call(ctx,'stroke');
+            ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,252,246,.95)';ctx.lineWidth=Math.max(1,unit*1.1,px*1.2);call(ctx,'stroke');
           });
         }
         call(ctx,'restore');

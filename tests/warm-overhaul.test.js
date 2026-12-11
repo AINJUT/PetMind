@@ -80,7 +80,7 @@ test("breed and coat colour pre-match the illustrated avatar", () => {
 });
 
 /* ------------------------------------------------------------ app harness */
-function loadApp({ cats = [], ensureSession, createCat, updateCat, timers = "noop", storage } = {}) {
+function loadApp({ cats = [], ensureSession, createCat, updateCat, capabilities, timers = "noop", storage } = {}) {
   const app = { innerHTML: "" };
   const toast = { textContent: "", classes: new Set(), classList: { add(c) { toast.classes.add(c); }, remove(c) { toast.classes.delete(c); }, toggle(c, on) { on ? toast.classes.add(c) : toast.classes.delete(c); } } };
   const calls = { create: [], update: [] };
@@ -94,7 +94,7 @@ function loadApp({ cats = [], ensureSession, createCat, updateCat, timers = "noo
       ensureSession() { return ensureSession ? ensureSession() : Promise.resolve(this.tokens); }
       cats() { return Promise.resolve(cats.slice()); }
       consents() { return Promise.resolve({ training_consent: false }); }
-      capabilities() { return Promise.resolve({ provider: "local-vision" }); }
+      capabilities() { return capabilities ? capabilities() : Promise.resolve({ provider: "local-vision" }); }
       analyses() { return Promise.resolve({ items: [], next_cursor: null }); }
       summary(catId) { return Promise.resolve({ cat_id: catId, total_observations: 0 }); }
       createCat(body) { calls.create.push(body); if (createCat) return createCat(body); const saved = { ...body, id: "new-" + cats.length, created_at: new Date().toISOString() }; cats.push(saved); return Promise.resolve(saved); }
@@ -102,7 +102,7 @@ function loadApp({ cats = [], ensureSession, createCat, updateCat, timers = "noo
     },
     FormData: class { constructor(form) { this.entries = Object.entries(form?.fields || {}); } [Symbol.iterator]() { return this.entries[Symbol.iterator](); } },
     scrollTo() {},
-    setTimeout: timers === "fast" ? (fn, ms) => { if (ms >= 1000) setImmediate(fn); return 1; } : () => 0,
+    setTimeout: typeof timers === "function" ? timers : timers === "fast" ? (fn, ms) => { if (ms >= 1000) setImmediate(fn); return 1; } : () => 0,
     clearTimeout() {},
   };
   vm.createContext(context);
@@ -247,6 +247,29 @@ test("a hung backend never leaves 观察 stuck on 准备中: timeout → warm re
   hang = false;
   await probe.pmReconnect();
   assert.doesNotMatch(app.innerHTML, /暂时没连上/);
+  assert.match(app.innerHTML, /给猫咪起个名字/);
+});
+
+test("a cold, slow capabilities call never holds back first paint, and lands quietly later", async () => {
+  let releaseCaps;
+  const caps = new Promise(resolve => { releaseCaps = resolve; });
+  // Only the short first-paint grace timer elapses; the 20s refresh timeout never does.
+  const { app, probe } = loadApp({ timers: (fn, ms) => { if (ms < 5000) setImmediate(fn); return 1; }, capabilities: () => caps });
+  await probe.refresh();
+  assert.equal(probe.getState().loaded, true);
+  assert.equal(probe.getState().loadError, null);
+  assert.match(app.innerHTML, /给猫咪起个名字/);
+  assert.doesNotMatch(app.innerHTML, /正在为你准备观察空间|暂时没连上/);
+  assert.equal(probe.getState().capabilities, null);
+  releaseCaps({ provider: "local-vision", browse_only: true });
+  await settle(); await settle();
+  assert.equal(probe.getState().capabilities.browse_only, true);
+});
+
+test("a failed capabilities call does not turn the whole app into the recovery card", async () => {
+  const { app, probe } = loadApp({ timers: "fast", capabilities: () => Promise.reject(new Error("boom")) });
+  await probe.refresh();
+  assert.equal(probe.getState().loadError, null);
   assert.match(app.innerHTML, /给猫咪起个名字/);
 });
 

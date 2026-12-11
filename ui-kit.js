@@ -394,6 +394,11 @@
    * Result hero card (PRD §18–19).
    * opts: { level, confidence (0–100), qualityScore, time, catName, photo (svg/html), note }
    */
+  /** "疼痛信号 1%" → label + bold value, matching the other hero meta figures. */
+  function noteHtml(note) {
+    const m = /^(.*\S)\s+(\S+)$/.exec(String(note));
+    return m ? escapeHtml(m[1]) + " <b>" + escapeHtml(m[2]) + "</b>" : escapeHtml(note);
+  }
   function riskHero(opts) {
     opts = opts || {};
     var m = riskMeta(opts.level);
@@ -411,7 +416,7 @@
       (opts.confidence != null ? "<span>AI 可信度 <b>" + Math.round(opts.confidence) + "%</b></span>" : "") +
       (opts.qualityScore != null ? "<span>照片质量 <b>" + Math.round(opts.qualityScore) + "</b>/100</span>" : "") +
       (opts.time ? "<span>分析时间 <b>" + escapeHtml(opts.time) + "</b></span>" : "") +
-      (opts.note ? "<span>" + escapeHtml(opts.note) + "</span>" : "") +
+      (opts.note ? "<span>" + noteHtml(opts.note) + "</span>" : "") +
       "</div></section>";
   }
 

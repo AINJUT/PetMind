@@ -25,7 +25,7 @@ let pmRange = 30, pmTrendData = null, pmHistoryRisk = "", pmHistoryStatus = "";
 let profileCatId = null, pmCatDraft = null, pmSavingCat = false;
 // Boot lifecycle: a slow-connection hint and a hard timeout so "准备中" can never spin forever.
 let pmBootSlow = false, pmRefreshing = null;
-const PM_BOOT_SLOW_MS = 6000, PM_REFRESH_TIMEOUT_MS = 20000, PM_SELECTED_CAT_KEY = "petmind-selected-cat";
+const PM_BOOT_SLOW_MS = 6000, PM_CAPS_FIRST_PAINT_MS = 1200, PM_REFRESH_TIMEOUT_MS = 20000, PM_SELECTED_CAT_KEY = "petmind-selected-cat";
 const pmCaptureChecks = {cat:false,frontal:false,eyes:false,ears:false,muzzle:false,sharp:false,light:false};
 
 function setPhotoUrl(next) {
@@ -176,13 +176,21 @@ async function refresh(options = {createGuest:true}) {
       await api.ensureSession(options);
       account = api.tokens?.user_id;
       const pilot = typeof api.pilotStatus === "function" ? Promise.resolve().then(() => api.pilotStatus()).catch(() => null) : Promise.resolve(null);
-      const [cats, consent, capabilities, pilotStatus] = await Promise.all([api.cats(), api.consents(), api.capabilities(), pilot]);
+      // Model capabilities can take seconds on a cold backend (lazy model load). They only
+      // decorate the page, so they never hold back first paint: apply them when they land.
+      const capsRequest = Promise.resolve().then(() => api.capabilities());
+      capsRequest.then(capabilities => {
+        if (account !== api.tokens?.user_id) return;
+        state.capabilities = capabilities || {};
+        if (state.loaded) render();
+      }, () => {});
+      const capsInTime = Promise.race([capsRequest.catch(() => null), new Promise(resolve => setTimeout(() => resolve(null), PM_CAPS_FIRST_PAINT_MS))]);
+      const [cats, consent, , pilotStatus] = await Promise.all([api.cats(), api.consents(), capsInTime, pilot]);
       if (generation !== catLoadId || account !== api.tokens?.user_id) return false;
       const selectedId = state.cat?.id || pmStore.get(PM_SELECTED_CAT_KEY);
       state.cats = (cats || []).map(catFrom);
       state.cat = state.cats.find(cat => cat.id === selectedId) || state.cats[0] || null;
       state.training = Boolean(consent?.training_consent);
-      state.capabilities = capabilities || {};
       state.pilot = pilotStatus;
       state.loadError = null;
       if (state.cat) await loadCatData(state.cat.id);
@@ -405,7 +413,7 @@ function pmCatForm({mode = "full", cat = null} = {}) {
   const fieldErr = name => `<span class="pm-field-error" data-error-for="${name}" role="alert"></span>`;
   const seg = (name, current, options) => `<div class="pm-segmented pm-segmented--block pm-choice" role="radiogroup" data-choice="${name}">${options.map(([value,label]) => `<button type="button" role="radio" data-choice-value="${value}" aria-checked="${value === current}" class="${value === current ? "is-active" : ""}">${label}</button>`).join("")}</div><input type="hidden" name="${name}" value="${esc(current)}">`;
   const stepper = (name, value, unit, max, label) => `<div class="pm-stepper" data-stepper="${name}"><button type="button" class="pm-stepper__btn" data-step="-1" aria-label="${label}减一">−</button><input class="pm-input pm-stepper__input pm-num" name="${name}" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max="${max}" value="${esc(value)}" placeholder="0" aria-label="${label}"><span class="pm-stepper__unit">${unit}</span><button type="button" class="pm-stepper__btn" data-step="1" aria-label="${label}加一">+</button></div>`;
-  const hero = `<div class="pm-cat-form__hero"><span class="pm-cat-form__avatar" data-cat-preview data-coat="${esc(coat)}">${UI?.avatar ? UI.avatar({coat,size:"xl",name:values.name || "新伙伴"}) : ""}</span><div class="pm-cat-form__who"><span class="pm-eyebrow">${quick ? "欢迎来到 PetMind" : cat ? "编辑档案" : "新的家庭成员"}</span><strong class="pm-cat-form__name" data-preview-name>${esc(values.name || (cat ? cat.name : "给猫咪起个名字吧"))}</strong><span class="pm-cat-form__sub">${quick ? "只需名字和年龄，十秒后就能开始第一次观察。" : "资料只用于组织属于它的观察记录。"}</span></div></div>`;
+  const hero = `<div class="pm-cat-form__hero"><span class="pm-cat-form__avatar" data-cat-preview data-coat="${esc(coat)}">${UI?.avatar ? UI.avatar({coat,size:"xl",name:values.name || "新伙伴"}) : ""}</span><div class="pm-cat-form__who"><span class="pm-eyebrow">${quick ? "欢迎来到 PetMind" : cat ? "编辑档案" : "新的家庭成员"}</span><strong class="pm-cat-form__name" data-preview-name>${esc(values.name || (cat ? cat.name : "给猫咪起个名字吧"))}</strong><span class="pm-cat-form__sub">${quick ? "只需名字和年龄，十秒后就能开始第一次观察。" : "每次观察，都会收进它的画册。"}</span></div></div>`;
   const nameField = `<label class="pm-field"><span class="pm-label">猫咪名字 <i class=pm-req>*</i></span><input class="pm-input" name="name" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="例如：奶茶、豆包" value="${esc(values.name)}">${fieldErr("name")}</label>`;
   const breedField = `<div class="pm-field"><span class="pm-label">品种 <i class=pm-opt>点一下就好</i></span>${UI?.breedPicker ? UI.breedPicker({value:values.breed === "其他" ? values.breed_custom || "" : values.breed}) : `<input class="pm-input" name="breed" value="${esc(values.breed)}">`}${fieldErr("breed")}</div>`;
   const ageField = `<div class="pm-field pm-age-field"><div class="pm-row pm-row--between pm-age-field__head"><span class="pm-label">年龄 <i class=pm-req>*</i></span>${seg("age_mode",values.age_mode,[["age","按年龄"],["birth","按生日"]])}</div>
@@ -709,7 +717,7 @@ function pmRecordsPage() {
   const chip = (attr, value, label, current) => `<button type="button" class="pm-chip ${value === current ? "is-selected" : ""}" ${attr}="${value}" aria-pressed="${value === current}">${label}</button>`;
   const risks = [["","全部结果"],["low","低风险"],["medium","中等风险"],["high","较高风险"],["unable","无法判断"]];
   const statuses = [["","全部状态"],["succeeded","已完成"],["processing","处理中"],["failed","失败"]];
-  return pmTop("记录",`${esc(state.cat.name)} 的历次观察与连续变化，不用于医疗诊断。`) +
+  return pmTop("记录",`${esc(state.cat.name)} 的每次观察，都按时间收在这里。`) +
     `<div class="pm-stack pm-stack--lg">${pmCatHeader()}<div class="pm-segmented pm-segmented--block" role="tablist" aria-label="时间范围">${ranges.map(([value,label]) => `<button role="tab" data-range="${value}" aria-selected="${pmRange === value}">${label}</button>`).join("")}</div>${pmRecordsInsights()}${pmTrendSection()}<section class="pm-card pm-diary"><div class="pm-card__head"><div><span class="pm-editorial-eyebrow">DIARY ENTRIES</span><h2 class="pm-card__title">观察记录</h2></div></div><div class="pm-filters" aria-label="筛选"><div class="pm-chip-group">${risks.map(([v,l]) => chip("data-filter-risk",v,l,pmHistoryRisk)).join("")}</div><div class="pm-chip-group">${statuses.map(([v,l]) => chip("data-filter-status",v,l,pmHistoryStatus)).join("")}</div></div>${pmHistoryList(true)}</section></div>`;
 }
 
@@ -732,6 +740,8 @@ function pmOverlayCard(row) {
   const count = Array.isArray(loc.points) ? loc.points.length : 0;
   return `<section class="pm-card pm-overlay-card"><div class="pm-card__head"><div><h2 class="pm-card__title">自动识别与定位</h2><p class="pm-card__sub">${esc(loc.note || (count ? `已自动定位 ${count} 个面部关键点` : "已自动定位猫脸"))}</p></div><span class="pm-pill pm-pill--sage">${pmIcon("scan",14)}${count ? `${count} 点` : "猫脸框"}</span></div><figure class="pm-polaroid"><div class="pm-overlay"><canvas id="auto-face-canvas" aria-label="自动检测猫脸和关键点结果"></canvas></div><figcaption class="pm-polaroid__caption"><span>SSD 定位 · 48 点面部素描</span><span class="pm-num">${esc(pmDate(row.date))}</span></figcaption></figure><p id="localization-image-status" class="pm-hint">定位由模型自动生成，只读展示，仅供观察参考。</p></section>`;
 }
+// Server marker codes are stable; their headline gets the app's own calm, observant voice.
+const pmMarkerTitles = {no_visible_signs:"这次没看到明显的不适表现",some_signs:"有几处细微变化，值得多留意",marked_signs:"有比较明显的相关表现，建议多加留意",information_insufficient:"这次能看清的不多，先不下结论"};
 function pmVerdict(row) {
   if (row.observation) {
     const report = row.observation, summary = row.observationSummary;
@@ -739,11 +749,11 @@ function pmVerdict(row) {
     const needsVet = complete && summary.action === "contact_vet";
     const local = row.raw?.provider === "local-vision";
     return {kind:"multimodal",local,complete,needsVet,tag:local ? "本地模型观察参考" : "AI 日常观察参考",
-      title:summary?.marker_text ? esc(summary.marker_text) : needsVet ? "建议联系兽医" : !report.image_usable ? "这张照片无法用于观察" : "本次照片中的可见表现",
+      title:pmMarkerTitles[summary?.marker_code] || (summary?.marker_text ? esc(summary.marker_text) : null) || (needsVet ? "建议联系兽医" : !report.image_usable ? "这张照片无法用于观察" : "本次照片中的可见表现"),
       lead:esc(report.summary || ""),
       sub:local ? "由本地训练的视觉模型在本机生成，未经临床验证；不是诊断。" : "由 AI 看图服务生成，未经临床验证；不代表疼痛概率。",
-      score:complete ? `<div class="pm-score-line"><strong>AI 估计 FGS 参考分：${esc(summary.total)} / ${esc(summary.max_score)}</strong><p>${needsVet ? "达到联系兽医的参考阈值，请结合猫咪状态咨询兽医。" : "参考分较低不等于没有疼痛，请留意食欲和活动变化。"}</p></div>` : `<div class="pm-score-line"><strong>可评分项目不足，未生成参考总分。</strong></div>`,
-      scorable:`可评分 ${esc(summary?.scorable_count ?? 0)} / 5 项，缺失项不计零。`,
+      score:complete ? `<div class="pm-score-line"><strong>AI 估计 FGS 参考分：${esc(summary.total)} / ${esc(summary.max_score)}</strong><p>${needsVet ? "达到联系兽医的参考阈值，请结合猫咪状态咨询兽医。" : "参考分较低不等于没有疼痛，请留意食欲和活动变化。"}</p></div>` : `<div class="pm-score-line"><strong>能看清的项目还不够，这次先不给总分。</strong></div>`,
+      scorable:`看清了 ${esc(summary?.scorable_count ?? 0)} / 5 项；看不清的项目不按 0 分计。`,
       items:pmUnitKeys.map(([key,unit,label]) => { const u = report.units?.[unit]; return {key,label,score:report.image_usable && Number.isInteger(u?.score) ? u.score : null,evidence:u?.unscorable_reason ? `原因：${u.unscorable_reason}` : (u?.evidence || "未提供观察依据")}; }),
       next:(report.next_steps || []), limits:(report.limitations || [])};
   }
@@ -795,7 +805,7 @@ function pmResultPage() {
   const showHero = level !== "unable" && ((v.kind === "fgs" && v.complete) || (v.local && result.observation?.image_usable && result.status === "succeeded"));
   const painScore = result.raw?.pain_score == null ? null : Number(result.raw.pain_score);
   const thumb = pmFlowDone && photo && pmCurrentAnalysis === result.id ? `<img src="${esc(photo)}" alt="">` : "";
-  const hero = showHero ? UI.riskHero({level,confidence:result.confidence,qualityScore:result.quality === "—" ? null : result.quality,time:pmDate(result.date),catName:state.cat?.name,photo:thumb,text:v.needsVet ? "达到联系兽医的参考阈值，请结合猫咪整体状态咨询兽医。" : v.local ? "本地视觉模型根据面部特征给出的日常观察参考，请结合猫咪整体状态理解。" : "结合五项面部表现得出的日常观察参考，请结合猫咪整体状态理解。",note:Number.isFinite(painScore) ? (v.local ? `疼痛信号 ${Math.round(painScore * 100)}%` : `风险分 ${painScore.toFixed(2)}`) : null}) : "";
+  const hero = showHero ? UI.riskHero({level,confidence:result.confidence,qualityScore:result.quality === "—" ? null : result.quality,time:pmDate(result.date),catName:state.cat?.name,photo:thumb,text:v.needsVet ? "达到联系兽医的参考阈值，请结合猫咪整体状态咨询兽医。" : v.local ? "根据这张照片里的面部表情给出的日常参考，记得结合它平时的胃口和精神一起看。" : "结合五项面部表现得出的日常观察参考，请结合猫咪整体状态理解。",note:Number.isFinite(painScore) ? (v.local ? `疼痛信号 ${Math.round(painScore * 100)}%` : `风险分 ${painScore.toFixed(2)}`) : null}) : "";
   // Cues that repeat the five-unit panel evidence verbatim add length without information.
   const shown = new Set(v.items.map(item => String(item.evidence || "").trim()).filter(Boolean));
   const cues = pmVisualCues(result).filter(cue => !shown.has(String(cue.evidence || "").trim()));
