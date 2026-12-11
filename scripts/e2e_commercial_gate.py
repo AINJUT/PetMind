@@ -47,6 +47,23 @@ DEFAULT_DATASET_DIR = r"C:\Users\ebisu\AppData\Local\Temp\petmind-datasets\cat-p
 DEFAULT_OUT_DIR = "artifacts/e2e-commercial-gate"
 
 
+def parse_human_age(text: str) -> int | None:
+    """Return the human-age analogy rendered by the profile form.
+
+    The form deliberately includes the cat's chronological age in the same
+    sentence (for example ``人类年龄小惊喜 · 12 岁 | 相当于人类约 64 岁``).
+    Prefer the number immediately following the human-age wording, otherwise
+    the senior-cat gate can incorrectly read the cat's own age (12) as 64.
+    """
+    primary = re.search(r"(?:相当于)?人类[约大约\s]*(\d+)", text)
+    if primary:
+        return int(primary.group(1))
+    # Keep a small compatibility fallback for wording variants while retaining
+    # the primary, human-age-specific match above.
+    fallback = re.search(r"(?:约|大约)\s*(\d+)\s*岁[^\n|]{0,24}人类", text)
+    return int(fallback.group(1)) if fallback else None
+
+
 # ---------------------------------------------------------------------------
 # Pure-Stdlib Minimal PNG Generator (for non-cat solid image quality-gate test)
 # ---------------------------------------------------------------------------
@@ -776,12 +793,10 @@ def run_viewport_gate(
                 const lines = txt.split(/\\n+/).map(s => s.trim()).filter(Boolean);
                 const matchLines = lines.filter(l => l.includes("人类") || /6[0-8]\\s*岁/.test(l) || /老年|熟龄|高龄|相当于/.test(l));
                 const snippet = matchLines.join(" | ").slice(0, 200);
-                const m = txt.match(/人类[^\\d]{0,12}(\\d{2})\\s*岁|(\\d{2})\\s*岁[^\\n]{0,20}人类|约\\s*(\\d{2})\\s*岁/);
-                const parsedAge = m ? Number(m[1] || m[2] || m[3]) : null;
-                return { hasHuman, parsedAge, snippet };
+                return { hasHuman, text: txt, snippet };
             })()"""
         )
-        parsed_senior = senior_age_info.get("parsedAge")
+        parsed_senior = parse_human_age(str(senior_age_info.get("text") or ""))
         senior_ok = bool(senior_age_info.get("hasHuman")) and (parsed_senior is not None and 60 <= parsed_senior <= 68)
         record(
             "3a_senior_cat_human_age_64",
@@ -906,6 +921,86 @@ def run_viewport_gate(
         audit_screen("07_quality_gate_reject")
         snap("07_quality_gate_reject.png")
 
+        analyzing_stability: list[dict[str, Any]] = []
+
+        def start_analyzing_stability_observer() -> None:
+            """Watch the real DOM before clicking Analyze, without app hooks.
+
+            Polling used to call a full-page render on each status update.  A
+            screenshot cannot reliably expose that flicker, so this observer
+            retains the first analyzing-card node and rejects replacements
+            while the browser makes GET /analyses/<id> polling requests.
+            """
+            installed = cdp.eval_js(
+                """(() => {
+                    const prior = window.__petmindAnalyzingDomStability;
+                    if (prior?.observer) prior.observer.disconnect();
+                    const app = document.querySelector("#app");
+                    if (!app) return false;
+                    const tracker = {
+                        observer: null, current: null, everMounted: false,
+                        mounts: 0, remounts: 0, replacements: 0,
+                        observedMutations: 0, pollRequests: 0,
+                        originalFetch: window.fetch,
+                    };
+                    const sample = () => {
+                        const next = app.querySelector(".pm-analyzing-card");
+                        if (next) {
+                            if (!tracker.current) {
+                                if (tracker.everMounted) tracker.remounts += 1;
+                                tracker.everMounted = true;
+                                tracker.mounts += 1;
+                                tracker.current = next;
+                            } else if (tracker.current !== next) {
+                                tracker.replacements += 1;
+                                tracker.remounts += 1;
+                                tracker.mounts += 1;
+                                tracker.current = next;
+                            }
+                        } else if (tracker.current) {
+                            // A terminal-result transition may legitimately
+                            // remove the card; only a later mount is a remount.
+                            tracker.current = null;
+                        }
+                    };
+                    tracker.observer = new MutationObserver(() => {
+                        tracker.observedMutations += 1;
+                        sample();
+                    });
+                    tracker.observer.observe(app, {childList: true, subtree: true});
+                    window.fetch = function(input, init) {
+                        const raw = typeof input === "string" ? input : (input && input.url) || "";
+                        const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+                        if (method === "GET" && /\\/api\\/v1\\/analyses\\/[^/?]+(?:[?#]|$)/.test(raw)) tracker.pollRequests += 1;
+                        return tracker.originalFetch.apply(this, arguments);
+                    };
+                    window.__petmindAnalyzingDomStability = tracker;
+                    sample();
+                    return true;
+                })()"""
+            )
+            if not installed:
+                raise RuntimeError("Unable to install analyzing DOM stability observer")
+
+        def finish_analyzing_stability_observer() -> dict[str, Any]:
+            return cdp.eval_js(
+                """(() => {
+                    const tracker = window.__petmindAnalyzingDomStability;
+                    if (!tracker) return { installed: false };
+                    if (tracker.observer) tracker.observer.disconnect();
+                    if (tracker.originalFetch) window.fetch = tracker.originalFetch;
+                    return {
+                        installed: true,
+                        mounted: tracker.everMounted,
+                        mounts: tracker.mounts,
+                        remounts: tracker.remounts,
+                        replacements: tracker.replacements,
+                        observedMutations: tracker.observedMutations,
+                        pollRequests: tracker.pollRequests,
+                    };
+                })()"""
+            )
+
         def run_real_photo_flow(label: str, candidates: list[Path], snap_name: str) -> None:
             if not candidates:
                 raise RuntimeError(f"No '{label}' photos available in dataset")
@@ -942,7 +1037,16 @@ def run_viewport_gate(
                     if (cb && !cb.checked) cb.click();
                 })()"""
             )
+            start_analyzing_stability_observer()
             assert click_visible("#analyze"), f"Failed to click #analyze for {label} photo"
+            wait_until(
+                lambda: cdp.eval_js(
+                    "Boolean(window.__petmindAnalyzingDomStability?.everMounted)"
+                ),
+                timeout=8.0,
+                interval=0.1,
+                desc=f"analyzing card mounted for {label}",
+            )
 
             # Wait for real pain-v3 analysis to reach result page
             wait_until(
@@ -951,6 +1055,9 @@ def run_viewport_gate(
                 interval=0.5,
                 desc=f"pain-v3 result page for {label} ({chosen.name})",
             )
+            stability = finish_analyzing_stability_observer()
+            stability["label"] = label
+            analyzing_stability.append(stability)
 
             # Wait for #auto-face-canvas to render the photo + 48 landmarks (non-blank!)
             canvas_check = wait_until(
@@ -1001,6 +1108,23 @@ def run_viewport_gate(
         assert click_visible('[data-go="capture"]') or click_visible('[data-go="today"]'), "Failed to return to 观察 for pain photo"
         wait_until(lambda: cdp.eval_js("Boolean(document.querySelector('#photo'))"), timeout=8.0, desc="capture ready for pain photo")
         run_real_photo_flow("pain", photos["pain"], "09_result_pain.png")
+
+        stability_ok = bool(analyzing_stability) and all(
+            item.get("installed")
+            and item.get("mounted")
+            and item.get("mounts") == 1
+            and item.get("remounts") == 0
+            and item.get("replacements") == 0
+            and item.get("pollRequests", 0) >= 1
+            for item in analyzing_stability
+        )
+        stability_detail = "; ".join(
+            "{label}: polls={pollRequests}, mounts={mounts}, remounts={remounts}, replacements={replacements}, mutations={observedMutations}".format(
+                **item
+            )
+            for item in analyzing_stability
+        )
+        record("4c_zero_flicker_analyzing_dom_stability", stability_ok, stability_detail)
 
         # ===================================================================
         # FLOW 5: 记录 -> real trend points + day-grouped history across 7/30/90/全部

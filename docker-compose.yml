@@ -1,131 +1,136 @@
+# Production-oriented, China-cloud-friendly PetMind deployment.
+#
+# One public port only: api and web share a network namespace so serve_web.py
+# proxies /api/v1/* on the exact public origin. Database, Redis, and media
+# storage are never published to the Internet.
+
+x-petmind-build: &petmind-build
+  context: .
+  dockerfile: backend/Dockerfile
+  args:
+    # Set PETMIND_PYTHON_IMAGE to an approved domestic registry mirror when
+    # the host does not already have Docker registry mirrors configured.
+    PYTHON_IMAGE: ${PETMIND_PYTHON_IMAGE:-python:3.12-slim}
+    PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+
+x-petmind-env: &petmind-env
+  PETMIND_ENVIRONMENT: ${PETMIND_ENVIRONMENT:-production}
+  PETMIND_DATABASE_URL: postgresql+psycopg://petmind:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a URL-safe random value}@db:5432/petmind
+  PETMIND_INTERNAL_API_TOKEN: ${PETMIND_INTERNAL_API_TOKEN:?Set PETMIND_INTERNAL_API_TOKEN to a random secret}
+  PETMIND_PROVIDER_CALLBACK_SECRET: ${PETMIND_PROVIDER_CALLBACK_SECRET:?Set PETMIND_PROVIDER_CALLBACK_SECRET to a random secret of at least 32 characters}
+  PETMIND_PROVIDER_CALLBACK_KEYS: ${PETMIND_PROVIDER_CALLBACK_KEYS:?Set PETMIND_PROVIDER_CALLBACK_KEYS to non-development JSON key material}
+  PETMIND_ANALYSIS_PROVIDER: ${PETMIND_ANALYSIS_PROVIDER:-auto}
+  PETMIND_VISION_DEVICE: ${PETMIND_VISION_DEVICE:-auto}
+  PETMIND_LOCAL_PAIN_MANIFEST_PATH: /app/research/coco-v1/weights/pain-v3/manifest.json
+  PETMIND_STORAGE_BACKEND: local
+  PETMIND_LOCAL_STORAGE_ROOT: /var/lib/petmind/media
+  # serve_web.py rewrites this loopback origin to the caller's public origin.
+  # This keeps reservation upload URLs same-origin on phone and desktop.
+  PETMIND_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+  PETMIND_CORS_ORIGINS: ${PETMIND_CORS_ORIGINS:-http://localhost}
+  PETMIND_REDIS_URL: redis://redis:6379/0
+
 services:
   redis:
-    image: redis:7-alpine
+    image: ${PETMIND_REDIS_IMAGE:-redis:7-alpine}
+    restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 12
+    volumes:
+      - petmind-redis:/data
 
   db:
-    image: postgres:16-alpine
+    image: ${PETMIND_POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
     environment:
       POSTGRES_DB: petmind
       POSTGRES_USER: petmind
-      POSTGRES_PASSWORD: petmind-local
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a URL-safe random value}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U petmind"]
+      test: ["CMD-SHELL", "pg_isready -U petmind -d petmind"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
     volumes:
       - petmind-db:/var/lib/postgresql/data
 
-  minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: petmind-local
-      MINIO_ROOT_PASSWORD: petmind-local-secret
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    volumes:
-      - petmind-media:/data
-
-  minio-init:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - mc alias set local http://minio:9000 petmind-local petmind-local-secret && mc mb --ignore-existing local/petmind && mc cors set local/petmind /config/cors.xml
-    volumes:
-      - ./minio-cors.xml:/config/cors.xml:ro
-
   migrate:
-    build: ./backend
-    command: ["alembic", "-c", "/app/alembic.ini", "upgrade", "head"]
-    environment:
-      PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
+    build: *petmind-build
+    restart: "no"
+    command: ["alembic", "-c", "/app/backend/alembic.ini", "upgrade", "head"]
+    environment: *petmind-env
     depends_on:
       db:
         condition: service_healthy
 
   api:
-    build: ./backend
-    environment:
-      PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
-      PETMIND_INTERNAL_API_TOKEN: development-only-change-me
-      PETMIND_CORS_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
-      PETMIND_PUBLIC_API_BASE_URL: http://localhost:8000
-      PETMIND_STORAGE_BACKEND: s3
-      PETMIND_S3_ENDPOINT_URL: http://minio:9000
-      PETMIND_S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
-      PETMIND_S3_BUCKET: petmind
-      PETMIND_S3_ACCESS_KEY: petmind-local
-      PETMIND_S3_SECRET_KEY: petmind-local-secret
-      PETMIND_ANALYSIS_PROVIDER: demo
-      PETMIND_REDIS_URL: redis://redis:6379/0
+    build: *petmind-build
+    restart: unless-stopped
+    command: ["uvicorn", "petmind.main:app", "--host", "127.0.0.1", "--port", "8000"]
+    working_dir: /app/backend
+    environment: *petmind-env
+    expose:
+      - "8000"
+    # The web sidecar below listens on 5173 in this same network namespace.
     ports:
-      - "8000:8000"
+      - "${PETMIND_PUBLIC_PORT:-5173}:5173"
+    volumes:
+      - petmind-media:/var/lib/petmind/media
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3).read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     depends_on:
       migrate:
-        condition: service_completed_successfully
-      minio-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
 
+  # The sidecar shares api's network namespace, allowing serve_web.py to keep
+  # its deliberately loopback-only API upstream while presenting one public
+  # same-origin port. Do not add a separate public API or nginx port.
+  web:
+    build: *petmind-build
+    restart: unless-stopped
+    command: ["python", "/app/scripts/serve_web.py", "--host", "0.0.0.0", "--port", "5173", "--api-port", "8000"]
+    network_mode: "service:api"
+    depends_on:
+      api:
+        condition: service_healthy
+
   worker:
-    build: ./backend
+    build: *petmind-build
+    restart: unless-stopped
     command: ["python", "-m", "petmind.worker"]
-    environment:
-      PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
-      PETMIND_ANALYSIS_PROVIDER: demo
-      PETMIND_STORAGE_BACKEND: s3
-      PETMIND_S3_ENDPOINT_URL: http://minio:9000
-      PETMIND_S3_BUCKET: petmind
-      PETMIND_S3_ACCESS_KEY: petmind-local
-      PETMIND_S3_SECRET_KEY: petmind-local-secret
+    working_dir: /app/backend
+    environment: *petmind-env
+    volumes:
+      - petmind-media:/var/lib/petmind/media
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   cleanup-worker:
-    build: ./backend
+    build: *petmind-build
+    restart: unless-stopped
     command: ["python", "-m", "petmind.cleanup"]
-    environment:
-      PETMIND_DATABASE_URL: postgresql+psycopg://petmind:petmind-local@db:5432/petmind
-      PETMIND_STORAGE_BACKEND: s3
-      PETMIND_S3_ENDPOINT_URL: http://minio:9000
-      PETMIND_S3_BUCKET: petmind
-      PETMIND_S3_ACCESS_KEY: petmind-local
-      PETMIND_S3_SECRET_KEY: petmind-local-secret
+    working_dir: /app/backend
+    environment: *petmind-env
+    volumes:
+      - petmind-media:/var/lib/petmind/media
     depends_on:
       migrate:
         condition: service_completed_successfully
-
-  web:
-    image: nginx:1.27-alpine
-    ports:
-      - "5173:80"
-    volumes:
-      - ./index.html:/usr/share/nginx/html/index.html:ro
-      - ./style.css:/usr/share/nginx/html/style.css:ro
-      - ./app.js:/usr/share/nginx/html/app.js:ro
-      - ./api-client.js:/usr/share/nginx/html/api-client.js:ro
-      - ./face-box.js:/usr/share/nginx/html/face-box.js:ro
-    depends_on:
-      - api
 
 volumes:
   petmind-db:
   petmind-media:
+  petmind-redis:
