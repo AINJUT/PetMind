@@ -1,98 +1,162 @@
-# PetMind 中国大陆免 VPN 直连访问与部署指南（实测版）
+# PetMind 中国大陆随时随地免 VPN 访问与部署
 
-> **零水分说明**：本指南中的所有网络结论均基于 **2026-12-11** 在真实中国大陆宽带环境（**中国江苏南京 · 中国联通 `122.96.14.224`**）下的实测数据。测试已显式绕过本机 HTTP 代理（`127.0.0.1:7897`）与 Clash Meta TUN（`198.18.0.1`），通过源网卡绑定（`--interface 192.168.10.114`）+ 阿里云 DoH（`223.5.5.5`）完成。**任何直连超时或丢包严重的海外方案，本指南均明确标注为不推荐。**
+PetMind 的网页、脚本、图标和模型都随应用部署；浏览器只请求同源的
+`/api/v1/*`。只要入口是中国大陆用户可直连的 HTTPS/HTTP 地址，电脑、Wi‑Fi 和
+4G/5G 手机都不需要 VPN。
 
----
+| 路径 | 适用情况 | 计算位置 | 电脑可否关闭 |
+| --- | --- | --- | --- |
+| **A：国内隧道** | 现在就用、本机有 RTX 3060 | 这台电脑 | **不可以** |
+| **B：国内云 Docker** | 24/7 常驻、稳定域名 | 云服务器 | **可以** |
 
-## 0. 前端免 VPN 审查结论
+> 公网地址会使任何拿到地址的人能打开服务。请只分享给受信任的人；不用时按
+> `Ctrl+C`（路径 A）或停止云服务（路径 B）。中国大陆域名、端口和内网穿透也须
+> 遵守当地法律、云厂商和隧道服务的实名/备案要求。
 
-已对前端全部资源（`index.html`、`style.css`、`design-tokens.css`、`ui-kit.js`、`app.js`、`api-client.js`）进行外链扫描：
+## 1. 本机直连实测（2026-12-11）
 
-- **0 个 Google Fonts 字体外链**（全部使用系统本地字体栈）
-- **0 个海外 CDN 脚本 / 样式 / 图标库**（全部采用本地文件与内联 SVG）
-- **0 个境外统计或遥测 SDK**
-- 页面运行期间的唯一网络通信是访问自身同源 API（`/api/v1/*`）。只要入口地址在国内直连可达，中国大陆手机与电脑打开即为秒开，完全不需要 VPN。
-
----
-
-## 1. 方案一（最推荐 · 零费用 · 零延迟）：同 Wi-Fi 手机扫码直连
-
-适用场景：电脑与手机连在同一个家庭 / 办公室 Wi-Fi 下，手机无需任何 VPN，直接享受电脑本机 NVIDIA CUDA GPU 跑 `pain-v3` 实机推理。
-
-### 第一步：以局域网同源代理模式启动 PetMind
-
-```powershell
-python scripts/run_dev.py --lan
-```
-
-> 同源模式通过单端口 `5173` 同时托管静态网页与 `/api/v1/*` 反向代理，手机只需访问一个端口，不触发跨域问题。
-
-### 第二步：放行 Windows 防火墙入站 TCP `5173`（头号拦路虎！）
-
-> **本机实测发现**：当前 Windows 机器的 `WLAN`（`192.168.10.114`）与 `以太网`（`192.168.10.226`）均处于 **`Public`（公用）** 网络配置，Windows Defender 防火墙（Domain / Private / Public）全部为 **ON** 且默认阻止入站 TCP `5173`。这是手机在同 Wi-Fi 下访问 `http://<LAN_IP>:5173` 超时打不开的最常见原因。
-> 仅放行 `Private`（专用）在公用 Wi-Fi 配置下仍然会超时！
-
-请以**管理员身份**打开 PowerShell，执行以下**一行命令**放行入站 TCP `5173`：
+测试机器有 Clash Meta TUN。只写 `--noproxy '*'` 只能绕开
+`HTTP_PROXY`/`HTTPS_PROXY`，**不能**绕开操作系统层的 TUN 默认路由：第一次
+探测仍得到 `198.18.*` Fake-IP。为得到真实物理出口结果，后续测试采用真实 DNS、
+WLAN 源地址和不使用环境代理：
 
 ```powershell
-New-NetFirewallRule -DisplayName "PetMind LAN Web (TCP 5173)" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow -Profile Private,Public
+# <REAL_IP> 由阿里 DNS over HTTPS 223.5.5.5 获得。
+curl.exe --noproxy '*' --interface 192.168.10.114 `
+  --resolve <host>:443:<REAL_IP> -L -s -o NUL `
+  -w "http=%{http_code} total=%{time_total}s remote=%{remote_ip}" https://<host>/
 ```
 
-（若日后不再需要，可一键清理该规则：`Remove-NetFirewallRule -DisplayName "PetMind LAN Web (TCP 5173)"`）
+下表测试的是官网入口的可达性；没有使用账户 token 创建第三方隧道，因此不把
+“官网 200”冒充成“已验证某个用户的公网转发”。真正的数据面验证由下文脚本自动
+执行：它会对最终分配 URL 用 `httpx.Client(trust_env=False)` 请求
+`/api/v1/capabilities`，不是只看客户端日志。
 
-### 第三步：运行扫码助手，手机相机直接扫屏打开
+| 候选 | 真实直连 A 记录 | 请求结果 | 结论 |
+| --- | --- | --- | --- |
+| NATAPP `natapp.cn` | `112.82.179.46`、`112.82.179.13` | HTTPS 200，460.5 / 461.0 ms | 路径 A 首选；需账户/隧道 token |
+| cpolar `www.cpolar.com` | `122.193.131.52` | HTTPS 200，143.5 ms | 路径 A 备选；免费地址通常临时 |
+| SakuraFRP `www.natfrp.com` | `123.6.90.108` | HTTPS 200，128.1 ms | 官网直连良好；本启动器不自动配置其客户端 |
+| ngrok `ngrok.com` | `18.178.30.28`、`13.231.22.181` | 两个节点均在 10.0 s 连接超时 | 不作为中国大陆免 VPN 主路径 |
+| localtunnel 文档站 | `185.199.110.153`、`.111` | HTTPS 404，719.7 / 535.6 ms | 只证明文档站可达，不证明隧道；不推荐 |
+| pinggy `pinggy.io` | `75.2.60.5` | HTTPS 10.0 s 连接超时 | 不推荐 |
+
+这些数值是这台机器在该时刻的预检，不是 SLA。最终质量以脚本打印的实际公共 URL
+验证延迟为准。
+
+## 2. 路径 A：立即免费、保留本机 RTX 3060
+
+`scripts/start_public_china.py` 会依次：启动 `scripts/run_dev.py --lan`、启动
+NATAPP/cpolar/现有 `frpc`、取得公网 URL、禁用环境代理验证
+`GET <public-url>/api/v1/capabilities`，然后打印可分享的地址。客户端只会在显式
+传入 `--download-client` 时下载到 `$env:TEMP\petmind-china-tunnel\...`，绝不会
+写入仓库。token 不会打印或保存到 Git。
+
+### A1. NATAPP（账户已准备好时约 1 分钟）
+
+1. 打开 [NATAPP 官方下载/新手页](https://natapp.cn/download)，注册并按其要求
+   创建 **Web/HTTP** 隧道，目标为 `127.0.0.1:5173`，复制该条隧道的 `authtoken`。
+2. 在 PowerShell 运行：
 
 ```powershell
-python scripts/lan_access_helper.py
+$env:NATAPP_AUTHTOKEN = "粘贴 NATAPP 隧道 token"
+python scripts/start_public_china.py --provider natapp `
+  --authtoken $env:NATAPP_AUTHTOKEN --download-client
 ```
 
-该纯标准库助手会自动完成：
-1. 识别真实局域网 IPv4 地址（如 `WLAN 192.168.10.114`），自动剔除 `127.*`、`169.254.*`、Clash/Mihomo TUN（`198.18.0.1`）以及断开的虚拟/VPN 网卡（如 Sangfor SSL VPN）。
-2. 自动检查 Windows 防火墙对当前网卡配置（Private/Public）是否放行 TCP `5173`。
-3. 绕过系统代理直连检测 `http://127.0.0.1:5173/`、`http://<LAN_IP>:5173/` 与 `http://<LAN_IP>:5173/api/v1/capabilities`。
-4. 在终端直接打印标准 ISO/IEC 18004 二维码，手机自带相机或微信扫一扫即可直接打开。
+首次 `--download-client` 调用 NATAPP 官方 Windows 引导脚本，但工作目录是 TEMP，
+不是项目目录。成功时只分享下列第一行：
 
----
+```text
+Public URL (China direct): https://example.natappfree.cc
+Verified without proxy: GET https://example.natappfree.cc/api/v1/capabilities -> HTTP 200 in 123 ms
+```
 
-## 2. 方案二：4G/5G 公网免 VPN 访问（实测对比表）
+### A2. cpolar（临时免费地址）
 
-以下全部数据均在**严格绕过代理与 Clash TUN** 的中国大陆联通直连出口（`122.96.14.224`）下实测：
+1. 在 [cpolar 官方下载页](https://www.cpolar.com/download) 注册并在控制台复制 auth
+   token。
+2. 运行：
 
-| 候选服务 / 平台 | 归属 | 实测解析 IP（阿里云 DoH） | 免 VPN 直连实测结果 | 结论 |
-|---|---|---|---|---|
-| **阿里云 (`www.aliyun.com`)** | 中国大陆 | `122.193.246.154` | HTTPS 响应 **70 ms** | **强烈推荐（永久云部署 / FRP 中转）** |
-| **Sealos 杭州 (`hzh.sealos.run`)** | 中国大陆 | `223.4.211.186` | HTTPS 200 · **185 ms** | **强烈推荐（国内容器一键部署）** |
-| **腾讯云 (`cloud.tencent.com`)** | 中国大陆 | `119.36.225.138` | HTTPS 200 · 1.92 s | **推荐（永久云部署 / FRP 中转）** |
-| **DeepSeek API (`api.deepseek.com`)** | 中国大陆 | `61.241.148.62` | HTTPS 响应 **419 ms** | **推荐（若启用云端多模态观察）** |
-| **NATAPP (`natapp.cn`)** | 中国大陆 | `112.82.179.18` | HTTPS 200 · 4.31 s | **可用（国内内网穿透）** |
-| **SakuraFRP (`www.natfrp.com`)** | 中国大陆 | `123.6.90.108` | HTTPS 200 · 4.60 s | **可用（国内内网穿透）** |
-| `www.cpolar.com` | 中国大陆 | `122.193.131.52` | 单次 6.7 s 超时（0 bytes） | 暂不作为首选，使用前请按本地网络自测 |
-| `localhost.run` | 海外 (AWS US) | `54.161.197.247` | SSH/22 282 ms；HTTPS 200 但耗时 **5.54 s** | **不推荐主力**（仅应急演示；跨国上传照片慢且不稳定） |
-| `pinggy.io` / `a.pinggy.io` | 海外 | `172.236.136.154` | SSH/22 **超时阻断**；SSH/443 1.39 s；HTTPS 2.98 s | **不推荐主力**（免费 60 分钟断线、22 端口不通、延迟高） |
-| `api.trycloudflare.com` | 海外 Anycast | `104.16.231.132` | HTTPS 1.74 s | **不推荐主力**（境外 Anycast 晚高峰丢包严重） |
-| `serveo.net` | 海外 (DE) | `37.27.37.254` | SSH/22 348 ms；**HTTPS 443 传输 32KB 后超时卡死** | **禁止推荐（直连不可用）** |
-| `bore.pub` | 海外 (US) | `159.223.110.159` | **TCP 7835 超时（5s）**；**HTTP 80 超时（6s）** | **禁止推荐（直连被阻断）** |
+```powershell
+$env:CPOLAR_AUTHTOKEN = "粘贴 cpolar token"
+python scripts/start_public_china.py --provider cpolar `
+  --authtoken $env:CPOLAR_AUTHTOKEN --download-client
+```
 
-### 4G/5G 远程访问本机 GPU 的最佳免 VPN 方案
+脚本从官网当前下载页动态定位系统对应客户端，解压到 TEMP，随后执行
+`cpolar authtoken …` 和 `cpolar http 5173`。若套餐日志不便解析 URL，显式提供它：
 
-- **推荐组合 A（最稳、可控、低成本）**：租一台最低配国内轻量应用服务器（阿里云 / 腾讯云，年付几十元）运行 `frps` + Nginx HTTPS，本机运行 `python scripts/run_dev.py --lan` + `frpc` 转发本地 `127.0.0.1:5173`。
-  - 优点：手机 4G/5G 走国内公网直连（延迟 < 50ms），真正耗算力的 `pain-v3`（DINOv2 + EffNetV2 + SSD + 48点关键点）由本机 NVIDIA CUDA GPU 完成，**无需购买昂贵的云端 GPU**。
-- **推荐组合 B（零服务器运维）**：使用国内节点穿透服务 **SakuraFRP (`natfrp.com`)** 或 **NATAPP (`natapp.cn`)** 将本机 `127.0.0.1:5173` 映射为国内可直连的 HTTPS 入口（需按中国法规完成账号实名）。
+```powershell
+python scripts/start_public_china.py --provider cpolar `
+  --authtoken $env:CPOLAR_AUTHTOKEN --public-url https://控制台显示的地址
+```
 
----
+免费随机域名的有效期、带宽和实名要求由当前套餐决定；不要把它当作永久生产域名。
 
-## 3. 方案三：国内云（阿里云 / 腾讯云 / Sealos）Docker 部署实测检查
+### A3. 自建国内 FRP（最可控的本机 GPU 路径）
 
-我们对仓库现有的 `docker-compose.yml`、`backend/Dockerfile` 以及国内直连基础镜像源做了完整审查与网络实测，发现**直接在国内云跑 `docker compose up --build` 会踩以下必现坑**，请按清单处理：
+在阿里云/腾讯云国内轻量服务器部署 `frps` + 已备案域名/TLS，电脑上准备官方
+`frpc`。典型 HTTP 配置如下（域名和 token 仅为示例）：
 
-### 3.1 实测确认的两个海外源阻断坑与已验证国内替代源
+```toml
+serverAddr = "frps.example.cn"
+serverPort = 7000
 
-| 依赖源 | 大陆联通直连实测 | 已实测可用的国内直连替代方案 |
-|---|---|---|
-| Docker Hub (`registry-1.docker.io`) | **FAIL（6s 连接超时）** | 腾讯云 `ccr.ccs.tencentyun.com`（实测 2.18s 返回标准 OCI v2）、DaoCloud `docker.m.daocloud.io`（实测 3.40s）、阿里云 ACR `registry.cn-hangzhou.aliyuncs.com`（实测 3.93s） |
-| 官方 PyPI (`pypi.org`) | **FAIL（7s 超时，0 bytes）** | 清华源 `https://pypi.tuna.tsinghua.edu.cn/simple`（实测 200 OK）、阿里云源 `https://mirrors.aliyun.com/pypi/simple/`（实测 >2 MB/s） |
+[auth]
+method = "token"
+token = "替换为长随机 token"
 
-在国内云服务器配置 Docker 镜像加速（`/etc/docker/daemon.json`）：
+[[proxies]]
+name = "petmind"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 5173
+customDomains = ["petmind.example.cn"]
+```
+
+```powershell
+python scripts/start_public_china.py --provider frpc `
+  --client C:\frp\frpc.exe --config C:\frp\frpc.toml `
+  --public-url https://petmind.example.cn
+```
+
+`--public-url` 对 `frpc` 必填，因为 FRP 配置决定最终域名，客户端日志未必包含可
+分享的 HTTP(S) URL。
+
+## 3. 路径 B：国内云 24/7 永久部署（电脑可关闭）
+
+`docker-compose.yml` 已按单入口设计：
+
+- 只暴露 `5173`；`serve_web.py` 与 API 共享网络命名空间，手机上传图片和 API
+  调用始终回到同一个域名/端口。
+- 镜像完整复制 `ui-kit.js`、`design-tokens.css`、`face-box.js`、全部 `assets/`。
+- 复制 `research/coco-v1/weights/`（包括 `pain-v3/`、SSD、48 点权重），默认
+  `PETMIND_ANALYSIS_PROVIDER=auto` 优先采用可用的本地视觉模型。
+- PostgreSQL、Redis、媒体卷均持久化；媒体使用本地持久卷，避免向手机泄露
+  `minio:9000`/`localhost` 的预签名地址。
+- 构建默认使用清华 PyPI；Docker 基础/服务镜像可通过 Docker daemon 镜像加速或
+  `PETMIND_*_IMAGE`、`PETMIND_PYTHON_IMAGE` 覆盖为获批准的国内镜像。
+
+### B1. 设置秘密
+
+从仓库根目录，用 URL-safe 随机字符串设置变量。不要提交 `.env` 或 Git：
+
+```powershell
+$env:POSTGRES_PASSWORD = -join ((1..48) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+$env:PETMIND_INTERNAL_API_TOKEN = -join ((1..64) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+$env:PETMIND_PROVIDER_CALLBACK_SECRET = -join ((1..64) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+$env:PETMIND_PROVIDER_CALLBACK_KEYS = '{"reserved":{"current":"' + $env:PETMIND_PROVIDER_CALLBACK_SECRET + '"},"contract-demo":{"current":"' + $env:PETMIND_PROVIDER_CALLBACK_SECRET + '"}}'
+$env:PETMIND_ANALYSIS_PROVIDER = 'auto'
+$env:PETMIND_PUBLIC_PORT = '5173'
+```
+
+在主机直接用 80 映射容器端口时设 `PETMIND_PUBLIC_PORT='80'`（需要系统权限）。
+Sealos/阿里云/腾讯云容器入口通常将平台 HTTPS 域名转发到容器端口 `5173`。
+
+### B2. 配置国内 Docker 镜像加速（云主机场景）
+
+管理员可在 `/etc/docker/daemon.json` 配置当前获批准的加速器后重启 Docker：
 
 ```json
 {
@@ -103,57 +167,43 @@ python scripts/lan_access_helper.py
 }
 ```
 
-在国内云构建 `backend` 镜像时，需给 `pip` 注入国内源（例如构建参数或 `PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple`），否则 `backend/Dockerfile` 的 `RUN pip install -r requirements.txt` 会直接超时失败。
-
-### 3.2 现有 `docker-compose.yml` 上线国内云前的 4 项必须核对项
-
-检查当前 `docker-compose.yml`（以及 `backend/Dockerfile`）发现其目前仍面向本地 demo 开发：
-
-1. **分析引擎默认为 `demo`**：`api` 与 `worker` 当前环境变量为 `PETMIND_ANALYSIS_PROVIDER: demo`。上线真实推理需改为：
-   - `PETMIND_ANALYSIS_PROVIDER: local`（需使用包含 `backend/requirements-vision.txt` 的镜像并挂载 `ml/`、`research/lia-cat-pain/model_v3.npz` 等本地视觉模型权重）；或
-   - `PETMIND_ANALYSIS_PROVIDER: multimodal`（接入国内直连可达的视觉多模态服务）。
-2. **`web` 容器漏挂载了关键静态文件**：当前 `docker-compose.yml` 的 `web` 服务仅挂载了 5 个文件（`index.html`、`style.css`、`app.js`、`api-client.js`、`face-box.js`），**缺少 `ui-kit.js` 与 `design-tokens.css`**，若直接启动会导致前端 `window.PetMindUI` 缺失白屏！上线前必须补齐挂载这两个文件。
-3. **同源反向代理与公网地址**：当前 `PETMIND_CORS_ORIGINS`、`PETMIND_PUBLIC_API_BASE_URL`、`PETMIND_S3_PUBLIC_ENDPOINT_URL` 全部写死为 `localhost`。生产部署推荐由前端 Nginx 统一对外暴露 80/443，将 `/api/` 反向代理到 `http://api:8000`，消除跨域与多端口暴露：
-   ```nginx
-   server {
-       listen 80;
-       client_max_body_size 10m;
-       root /usr/share/nginx/html;
-       index index.html;
-
-       location /api/ {
-           proxy_pass http://api:8000;
-           proxy_set_header Host $host;
-           proxy_set_header X-Real-IP $remote_addr;
-           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-           proxy_set_header X-Forwarded-Proto $scheme;
-           proxy_read_timeout 120s;
-       }
-
-       location / {
-           try_files $uri $uri/ /index.html;
-           add_header Cache-Control "no-store";
-       }
-   }
-   ```
-4. **安全密钥**：生产环境必须替换 `docker-compose.yml` 中的 `PETMIND_INTERNAL_API_TOKEN`、`POSTGRES_PASSWORD` 与 `MINIO_ROOT_PASSWORD`，并如实完成国内公网域名的 ICP 备案（若使用中国大陆节点绑定域名访问 80/443）。
-
----
-
-## 4. 一键验收与故障排查命令
-
-### 检查同 Wi-Fi 手机直连状态与二维码
+无法修改 daemon 时可覆盖 Python 基础镜像：
 
 ```powershell
-python scripts/lan_access_helper.py
+$env:PETMIND_PYTHON_IMAGE = 'docker.m.daocloud.io/library/python:3.12-slim'
 ```
 
-### 运行商业级真实 Chrome 端到端红队验收（390×844 + 1440×900）
+### B3. 构建、启动、验收
 
-在服务启动后执行（无需额外 pip 依赖，直接调用本机 Chrome 与真实 `pain-v3` 后端）：
+```powershell
+docker compose config
+docker compose up -d --build
+docker compose ps
+curl.exe --noproxy '*' http://127.0.0.1:5173/api/v1/health/ready
+```
+
+在 Sealos 中，从仓库根目录构建、Dockerfile 设为 `backend/Dockerfile`、暴露容器
+端口 `5173`，再用平台域名/已备案域名开启 HTTPS。阿里云或腾讯云主机则在安全组
+放行 80/443（或临时验证的 5173），让 Nginx/负载均衡在 443 终止 TLS 后反代到
+`127.0.0.1:5173`。
+
+部署完成后用 4G/5G 手机打开最终 HTTPS 域名，并验证：
+
+```powershell
+curl.exe --noproxy '*' https://你的域名/api/v1/capabilities
+```
+
+返回 HTTP 200 后，网页、上传和分析请求全部经过同一公网入口。GPU 云实例可将
+`PETMIND_VISION_DEVICE` 设为 `cuda`；普通 CPU 云主机保留 `auto`。
+
+## 4. 交付前检查
 
 ```powershell
 python scripts/e2e_commercial_gate.py --base-url http://127.0.0.1:5173
+python -m py_compile scripts/e2e_commercial_gate.py scripts/start_public_china.py
+curl.exe --noproxy '*' https://你的公网地址/api/v1/capabilities
 ```
 
-验收门禁会自动检查：首屏 < 5s 加载、猫咪建档 + 品种快选 + 人类年龄暖心文案与刷新持久化、双猫管理（含 12 岁高龄猫 ~64 岁人类年龄换算）与体重编辑持久化、纯色非猫图被真实 SSD 质量门禁拒判、真实 `no_pain` / `pain` 猫照完成 `pain-v3` 推理并渲染非空 48 点 `#auto-face-canvas`、7/30/90/全部趋势图与按日分组记录、模型状态页零 `—` 占位符，以及双端 **0 控制台错误、0 JS 异常、0 失败/4xx/5xx 请求、0 横向溢出**。
+E2E 的 Check 4c 不只看截图：它在点击“开始 AI 分析”前安装 `MutationObserver`，
+统计实际 `GET /api/v1/analyses/<id>` 轮询期间 `.pm-analyzing-card` 的 mount、
+remount 和 node replacement；重复拆除/重建会使门禁失败。
