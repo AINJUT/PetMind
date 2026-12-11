@@ -736,43 +736,69 @@
   }
 
   /* -------------------------------------------------------- nav shell */
+  /* One IA for every breakpoint: exactly three destinations, no capture CTA in
+     the chrome. The single "拍照观察" action lives inside the 观察 page. */
   var NAV = [
-    { key: "home", label: "首页", icon: "home" },
-    { key: "profile", label: "档案", icon: "cat" },
-    { key: "capture", label: "开始观察", icon: "camera", primary: true },
-    { key: "history", label: "历史", icon: "history" },
+    { key: "today", label: "观察", icon: "eye" },
+    { key: "records", label: "记录", icon: "trend" },
     { key: "me", label: "我的", icon: "user" }
   ];
 
-  /** Mobile 5-tab frosted bar. opts: { active, attr = "data-go" } */
+  function navButton(n, active, attr, cls) {
+    var on = n.key === active;
+    return '<button class="' + cls + (on ? " is-active" : "") + '" ' + attr + '="' + n.key + '"' + (on ? ' aria-current="page"' : "") + ">" +
+      icon(n.icon) + "<span>" + escapeHtml(n.label) + "</span></button>";
+  }
+
+  /** Mobile frosted bar with the same 3 destinations as the rail. opts: { active, attr = "data-go" } */
   function tabBar(opts) {
     opts = opts || {};
     var attr = opts.attr || "data-go";
-    return '<nav class="pm-tabbar" aria-label="主导航">' + NAV.map(function (n) {
-      var active = n.key === opts.active;
-      if (n.primary) return "<button class=\"pm-tab pm-tab--primary\" " + attr + '="' + n.key + '"' + (active ? ' aria-current="page"' : "") + '><span class="pm-tab__orb">' + icon(n.icon) + "</span><span>" + n.label + "</span></button>";
-      return '<button class="pm-tab' + (active ? " is-active" : "") + '" ' + attr + '="' + n.key + '"' + (active ? ' aria-current="page"' : "") + ">" + icon(n.icon) + "<span>" + n.label + "</span></button>";
-    }).join("") + "</nav>";
+    return '<nav class="pm-tabbar" aria-label="主导航">' + NAV.map(function (n) { return navButton(n, opts.active, attr, "pm-tab"); }).join("") + "</nav>";
   }
 
-  /** Desktop left rail. opts: { active, attr, items, footer } */
+  /** Desktop left rail. opts: { active, attr, footer } */
   function rail(opts) {
     opts = opts || {};
     var attr = opts.attr || "data-go";
-    var items = opts.items || [
-      { key: "home", label: "首页", icon: "home" },
-      { key: "profile", label: "猫咪档案", icon: "cat" },
-      { key: "history", label: "历史记录", icon: "history" },
-      { key: "trend", label: "健康趋势", icon: "trend" },
-      { key: "me", label: "设置与隐私", icon: "settings" }
-    ];
     return '<aside class="pm-rail" aria-label="主导航">' + brand() +
-      '<button class="pm-btn pm-btn--primary pm-btn--block pm-rail__cta" ' + attr + '="capture">' + icon("camera") + "开始观察</button>" +
-      '<nav class="pm-rail__nav">' + items.map(function (n) {
-        var active = n.key === opts.active;
-        return '<button class="pm-rail__item' + (active ? " is-active" : "") + '" ' + attr + '="' + n.key + '"' + (active ? ' aria-current="page"' : "") + ">" + icon(n.icon) + escapeHtml(n.label) + "</button>";
-      }).join("") + "</nav>" +
+      '<nav class="pm-rail__nav">' + NAV.map(function (n) { return navButton(n, opts.active, attr, "pm-rail__item"); }).join("") + "</nav>" +
       '<div class="pm-rail__foot">' + (opts.footer || '<div class="pm-rail__note">PetMind 提供健康观察辅助信息，不能替代兽医诊断。</div>') + "</div></aside>";
+  }
+
+  /* ------------------------------------------------ cat context (header + sheet) */
+  /** Compact current-cat header; the only cat switcher entry. opts: { name, meta, coat, attr } */
+  function catHeader(opts) {
+    opts = opts || {};
+    return '<button type="button" class="pm-cat-header" ' + (opts.attr || "data-cat-sheet") + ' aria-haspopup="dialog" aria-label="切换猫咪，当前：' + escapeHtml(opts.name || "") + '">' +
+      avatar({ coat: opts.coat || "ginger", size: "md", name: opts.name }) +
+      '<span class="pm-cat-header__text"><span class="pm-cat-header__name">' + escapeHtml(opts.name || "你的猫咪") + "</span>" +
+      (opts.meta ? '<span class="pm-cat-header__meta">' + escapeHtml(opts.meta) + "</span>" : "") + "</span>" +
+      '<span class="pm-cat-header__chev">' + icon("chevronDown", { size: 18 }) + "</span></button>";
+  }
+
+  /** Bottom sheet listing cats. opts: { cats: [{id,name,coat,meta}], activeId } */
+  function catSheet(opts) {
+    opts = opts || {};
+    var rows = (opts.cats || []).map(function (c) {
+      var on = c.id === opts.activeId;
+      return '<button type="button" class="pm-sheet-row' + (on ? " is-active" : "") + '" data-cat="' + escapeHtml(c.id) + '"' + (on ? ' aria-current="true"' : "") + ">" +
+        avatar({ coat: c.coat || "ginger", size: "sm", name: c.name }) +
+        '<span class="pm-grow"><span class="pm-sheet-row__name">' + escapeHtml(c.name) + "</span>" + (c.meta ? '<span class="pm-sheet-row__meta">' + escapeHtml(c.meta) + "</span>" : "") + "</span>" +
+        (on ? '<span class="pm-sheet-row__check">' + icon("check", { size: 18 }) + "</span>" : "") + "</button>";
+    }).join("");
+    return '<div class="pm-modal-backdrop" data-sheet-close><section class="pm-modal pm-sheet" role="dialog" aria-modal="true" aria-label="切换猫咪"><div class="pm-modal__grip"></div>' +
+      '<h2 class="pm-modal__title">切换猫咪</h2><div class="pm-sheet-list">' + rows + "</div>" +
+      '<button type="button" class="pm-btn pm-btn--tonal pm-btn--block" data-go="new-cat">' + icon("plus") + "添加猫咪</button></section></div>";
+  }
+
+  /** Compact green bar shown instead of the full gate when the photo passes. opts: { score } */
+  function qualityPassBar(opts) {
+    opts = opts || {};
+    var s = opts.score == null || isNaN(Number(opts.score)) ? "—" : Math.round(Number(opts.score));
+    return '<div class="pm-quality-pass" role="status">' + '<span class="pm-quality-pass__icon">' + icon("check", { size: 18 }) + "</span>" +
+      '<span class="pm-grow"><strong>照片质量通过</strong><span>8 项检查均合格，可以直接开始 AI 分析。</span></span>' +
+      '<span class="pm-quality-pass__score pm-num">' + s + "<em>/100</em></span></div>";
   }
 
   return {
@@ -792,6 +818,6 @@
     qualityGauge: qualityGauge, qualityGate: qualityGate,
     analyzingState: analyzingState,
     trendChart: trendChart, trendLegend: trendLegend, sparkline: sparkline, baselineProgress: baselineProgress, baselineDeviation: baselineDeviation,
-    tabBar: tabBar, rail: rail
+    NAV: NAV, tabBar: tabBar, rail: rail, catHeader: catHeader, catSheet: catSheet, qualityPassBar: qualityPassBar
   };
 });

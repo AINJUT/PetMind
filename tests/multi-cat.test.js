@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const test = require("node:test");
 const vm = require("node:vm");
+const UI = require("../ui-kit.js");
 
 test("switching cats loads only the selected cat's records and summary", async () => {
   const calls = [];
@@ -12,6 +13,7 @@ test("switching cats loads only the selected cat's records and summary", async (
   const app = { innerHTML: "" };
   const toast = { textContent: "", classList: { add() {}, remove() {} } };
   const context = {
+    window: { PetMindUI: UI },
     document: { querySelector(selector) { return selector === "#app" ? app : toast; }, querySelectorAll() { return []; } },
     PetMindAPI: class {
       ensureSession() { return Promise.resolve(); }
@@ -28,10 +30,11 @@ test("switching cats loads only the selected cat's records and summary", async (
     scrollTo() {}, setTimeout() {},
   };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { refresh, selectCat, home, profile, go, getState: () => state };", context);
+  vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { refresh, selectCat, home: pmTodayPage, profile: pmProfile, go, getState: () => state };", context);
   await context.probe.refresh();
   assert.equal(context.probe.getState().cats.length, 2);
-  assert.match(context.probe.home(), /cat-select/);
+  assert.match(context.probe.home(), /data-cat-sheet/);
+  assert.doesNotMatch(context.probe.home(), /pm-cat-switcher|cat-select/);
   await context.probe.selectCat("cat-2");
   assert.equal(context.probe.getState().cat.id, "cat-2");
   assert.equal(context.probe.getState().records[0].id, "record-cat-2");
@@ -39,20 +42,22 @@ test("switching cats loads only the selected cat's records and summary", async (
   assert.equal(calls.at(-1), "cat-2");
   context.probe.go("new-cat");
   assert.match(context.probe.profile(), /新增猫咪档案/);
-  assert.doesNotMatch(context.probe.profile(), /value="橘子"|删除档案/);
+  assert.doesNotMatch(context.probe.profile(), /value="橘子"|id="delete-cat"/);
   await toast.onsubmit({ preventDefault() {}, target: {} });
   assert.equal(context.probe.getState().cat.id, "cat-3");
   assert.equal(context.probe.getState().records[0].id, "record-cat-3");
   context.probe.go("profile");
   assert.match(context.probe.profile(), /value="花花"/);
+  assert.match(context.probe.profile(), /id="delete-cat"/);
 });
 
-test("an empty account can create its first cat through the profile sidebar", async () => {
+test("an empty account creates its first cat inline on 观察 and lands ready to capture", async () => {
   const cats = [];
   const app = { innerHTML: "" };
   const toast = { textContent: "", classList: { add() {}, remove() {} } };
   const form = {};
   const context = {
+    window: { PetMindUI: UI },
     document: {
       querySelector(selector) { return selector === "#app" ? app : selector === "#profile-form" ? form : selector === "#toast" ? toast : null; },
       querySelectorAll() { return []; },
@@ -73,10 +78,12 @@ test("an empty account can create its first cat through the profile sidebar", as
   vm.createContext(context);
   vm.runInContext(fs.readFileSync("app.js", "utf8") + "\nglobalThis.probe = { refresh, go, getState: () => state };", context);
   await context.probe.refresh();
-  context.probe.go("profile");
+  assert.match(app.innerHTML, /给猫咪起个名字/);
+  assert.match(app.innerHTML, /id="profile-form"/);
   await form.onsubmit({ preventDefault() {}, target: {} });
   assert.equal(context.probe.getState().cat?.id, "first-cat");
   assert.match(app.innerHTML, /豆包/);
+  assert.match(app.innerHTML, /拍照观察/);
   assert.equal(toast.textContent, "档案已保存");
 });
 
@@ -84,6 +91,7 @@ test("returning to a cat ignores an older request for the same cat", async () =>
   const requests = [];
   const app = { innerHTML: "" };
   const context = {
+    window: { PetMindUI: UI },
     document: { querySelector(selector) { return selector === "#app" ? app : null; }, querySelectorAll() { return []; } },
     PetMindAPI: class {
       ensureSession() { return new Promise(() => {}); }
