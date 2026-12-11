@@ -38,8 +38,8 @@ function clearPrivateDraft() {
 
 /* ----------------------------------------------------------- formatting */
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const pmDate = value => { try { const text = value ? new Date(value).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—"; return text === "Invalid Date" ? "—" : text; } catch (_) { return "—"; } };
-const pmClock = value => { try { const text = new Date(value).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}); return text === "Invalid Date" ? "—" : text; } catch (_) { return "—"; } };
+const pmDate = value => { try { const text = value ? new Date(value).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}) : "时间未知"; return text === "Invalid Date" ? "时间未知" : text; } catch (_) { return "时间未知"; } };
+const pmClock = value => { try { const text = new Date(value).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}); return text === "Invalid Date" ? "时间未知" : text; } catch (_) { return "时间未知"; } };
 const pmIcon = (name, size = 20) => UI?.icon ? UI.icon(name,{size}) : "";
 function toast(message) {
   const node = $("#toast");
@@ -245,6 +245,7 @@ function pmDemoNotice() {
 function pmRecordBadge(row) {
   if (isDemo(row)) return `<span class="pm-pill pm-pill--sample">演示记录</span>`;
   if (!isTerminal(row)) return `<span class="pm-pill pm-pill--outline">${esc(analysisStatusLabels[row.status] || "等待结果")}</span>`;
+  if (row.observation && row.raw?.provider === "local-vision" && row.observation.image_usable && ["low","medium","high"].includes(row.risk) && UI?.riskBadge) return UI.riskBadge(row.risk);
   if (row.observation) return `<span class="pm-pill pm-pill--sage">${esc(recordLabel(row))}</span>`;
   return UI?.riskBadge ? UI.riskBadge(pmRisk(row.risk)) : esc(recordLabel(row));
 }
@@ -265,7 +266,7 @@ function pmTodayStatus() {
   if (summary.observed_today && isDemo(latest || {})) { eyebrow = "今日观察 · 流程演示"; headline = "最近一次为演示记录"; line = "演示数据不生成疼痛风险结论。"; }
   else if (summary.observed_today) { eyebrow = "今日疼痛风险"; headline = UI?.riskBadge ? UI.riskBadge(pmRisk(summary.today_risk_level || latest?.risk_level),{large:true}) : ""; line = `最近分析时间：${pmDate(summary.latest_observation_at)}`; }
   const fact = (label, value, unit = "") => `<div class="pm-fact"><span class="pm-fact__label">${label}</span><strong class="pm-fact__value pm-num">${value}${unit ? `<em>${unit}</em>` : ""}</strong></div>`;
-  return `<section class="pm-today pm-today--status"><span class="pm-eyebrow">${eyebrow}</span><div class="pm-today__headline">${headline}</div><p class="pm-today__line">${line}</p><div class="pm-today__facts">${fact("累计观察",summary.total_observations || 0,"次")}${fact("近 7 日",summary.observed_days_last_7 || 0,"天")}${fact("最近照片质量",quality == null ? "—" : esc(quality),quality == null ? "" : "/100")}</div></section>`;
+  return `<section class="pm-today pm-today--status"><span class="pm-eyebrow">${eyebrow}</span><div class="pm-today__headline">${headline}</div><p class="pm-today__line">${line}</p><div class="pm-today__facts">${fact("累计观察",summary.total_observations || 0,"次")}${fact("近 7 日",summary.observed_days_last_7 || 0,"天")}${fact("最近照片质量",quality == null ? "暂无" : esc(quality),quality == null ? "" : "/100")}</div></section>`;
 }
 function pmConsentBlock() {
   const external = Boolean(state.capabilities?.face_analysis?.observation?.external_processing);
@@ -280,12 +281,22 @@ function pmServiceNotes() {
   if (forceReanalysis) notes.push(`<p class="pm-hint">本次为主动重新分析。取得有效结果或合理拒判会占用一次额度。</p>`);
   return notes.join("");
 }
+// Once the quality gate has answered, the viewfinder banner must agree with it (never "ready" on a rejected photo).
+function pmFinderChecks() {
+  if (!pmQuality || pmQualityLoading || pmQualityTier(pmQuality.quality_score) !== "reject") return pmCaptureChecks;
+  const q = pmQuality.quality_checks || pmQuality.checks || {};
+  const map = {cat:"face_present",frontal:"face_angle",eyes:"eyes_visible",ears:"ears_visible",muzzle:"muzzle_visible",sharp:"blur",light:"brightness"};
+  const checks = Object.fromEntries(Object.entries(map).map(([key,dim]) => [key,q[dim] !== false]));
+  if (Object.values(checks).every(Boolean)) checks.cat = false;
+  return checks;
+}
 const pmCannotSubmit = () => busy || Boolean(state.capabilities?.browse_only) || Boolean(state.pilot?.enabled && !state.pilot.open) || Boolean(state.capabilities?.face_analysis?.observation?.enabled && !state.capabilities.face_analysis.observation.configured);
 function pmCapture() {
   if (!state.cat) return pmQuickCreate();
   const inFlow = !pmFlowDone && (photo || pmCameraStream);
+  const finderChecks = inFlow ? pmFinderChecks() : {};
   const media = pmCameraStream ? `<video id="camera-preview" autoplay muted playsinline></video>` : inFlow && photo ? `<img src="${esc(photo)}" alt="待分析的猫咪照片">` : "";
-  const finder = UI.captureViewfinder({checks:pmCaptureChecks,photo:media,hint:"正脸 · 双眼双耳口鼻入框",readyText:"照片已就绪"});
+  const finder = UI.captureViewfinder({checks:finderChecks,photo:media,hint:"正脸 · 双眼双耳口鼻入框",readyText:"照片已就绪"});
   const head = `<div class="pm-card__head"><div><h2 class="pm-card__title">为 ${esc(state.cat.name)} 做一次观察</h2><p class="pm-card__sub">质量检查通过后，系统自动定位猫脸与 48 个面部关键点，再完成 FGS 五项评估。</p></div></div>`;
   const input = `<input id="photo" type="file" accept="image/jpeg,image/png,image/webp" hidden>`;
   let body;
@@ -352,7 +363,7 @@ function pmHistoryList(showMore = false, limit = 0) {
   return `<div class="pm-history-list">${rows.map(row => {
     const day = pmDayLabel(row.date), dayHead = limit || day === lastDay ? "" : `<h3 class="pm-history-day">${esc(day)}</h3>`;
     lastDay = day;
-    const scores = !isDemo(row) && row.scores ? row.scores.map((score,index) => `<span class="pm-mini-score"><b>${score ?? "—"}</b>${unitNames[index]}</span>`).join("") : "";
+    const scores = !isDemo(row) && row.scores ? row.scores.map((score,index) => `<span class="pm-mini-score"><b>${score ?? "未评"}</b>${unitNames[index]}</span>`).join("") : "";
     const note = row.explanation ? `<p class="pm-history-item__note">${esc(row.explanation)}</p>` : "";
     const feedback = row.feedback ? `<span class="pm-pill pm-pill--sage">${pmIcon("check",14)}已反馈</span>` : "";
     const quality = row.quality === "—" || isDemo(row) ? "" : `<span>质量 ${esc(row.quality)}</span>`;
@@ -367,6 +378,8 @@ function pmTrendEmptyReason(days) {
   if (demo) return {title:"演示记录不计入趋势",body:"演示结果不会进入疼痛风险趋势与个体基线，以免被误读为真实健康变化。"};
   return {title:"还没有可绘制的观察",body:"完成第一次健康观察后，这里会显示连续变化曲线与个体基线。"};
 }
+// Phones render the SVG near 1:1 so axis and zone labels stay legible instead of being scaled down from 760px.
+const pmCompactChart = () => typeof innerWidth === "number" && innerWidth < 600;
 function pmTrendSection() {
   const real = state.records.some(row => !isDemo(row) && row.status === "succeeded");
   const data = real ? pmTrendData : null;
@@ -374,7 +387,7 @@ function pmTrendSection() {
   const baseline = data?.baseline;
   const plotted = points.filter(point => Number.isFinite(point.value));
   const empty = !real || (data && !plotted.length) ? pmTrendEmptyReason(pmRange) : null;
-  const chart = empty ? pmEmpty(empty.title,empty.body,"",true) : data ? UI.trendChart({points,width:760,height:260,baseline:baseline?.ready ? {mean:baseline.mean_pain_score,high:Number(baseline.mean_pain_score) + Number(baseline.deviation_delta || 0)} : null,catName:state.cat?.name}) : `<div class="pm-skeleton pm-skeleton--text"></div><div class="pm-skeleton pm-skeleton--text"></div>`;
+  const chart = empty ? pmEmpty(empty.title,empty.body,"",true) : data ? UI.trendChart({points,width:pmCompactChart() ? 340 : 760,height:pmCompactChart() ? 220 : 260,baseline:baseline?.ready ? {mean:baseline.mean_pain_score,high:Number(baseline.mean_pain_score) + Number(baseline.deviation_delta || 0)} : null,catName:state.cat?.name}) : `<div class="pm-skeleton pm-skeleton--text"></div><div class="pm-skeleton pm-skeleton--text"></div>`;
   const baselineUI = !empty && baseline ? baseline.ready ? UI.baselineDeviation({catName:state.cat?.name,baselineMean:baseline.mean_pain_score,baselineHigh:Number(baseline.mean_pain_score || 0) + Number(baseline.deviation_delta || 0),today:baseline.latest_pain_score}) : UI.baselineProgress({count:baseline.valid_low_risk_count,target:10,catName:state.cat?.name}) : "";
   return `<section class="pm-card pm-records-trend"><div class="pm-card__head"><div><h2 class="pm-card__title">疼痛风险趋势</h2><p class="pm-card__sub">${pmRange === "all" ? "图表与下方列表均包含全部历史记录。" : "仅纳入真实、成功且质量合格的观察。"}</p></div></div><div id="trend-chart" class="pm-trend${empty ? " pm-trend--empty" : ""}">${chart}</div>${empty ? "" : UI.trendLegend ? UI.trendLegend({baseline:baseline?.ready}) : ""}${baselineUI ? `<div class="pm-records-baseline">${baselineUI}</div>` : ""}</section>`;
 }
@@ -412,10 +425,11 @@ function pmVerdict(row) {
     const report = row.observation, summary = row.observationSummary;
     const complete = report.image_usable && summary?.total != null && summary?.scorable_count >= 4 && summary?.max_score === 2 * summary.scorable_count;
     const needsVet = complete && summary.action === "contact_vet";
-    return {kind:"multimodal",complete,needsVet,tag:"AI 日常观察参考",
+    const local = row.raw?.provider === "local-vision";
+    return {kind:"multimodal",local,complete,needsVet,tag:local ? "本地模型观察参考" : "AI 日常观察参考",
       title:summary?.marker_text ? esc(summary.marker_text) : needsVet ? "建议联系兽医" : !report.image_usable ? "这张照片无法用于观察" : "本次照片中的可见表现",
       lead:esc(report.summary || ""),
-      sub:"由 AI 看图服务生成，未经临床验证；不代表疼痛概率。",
+      sub:local ? "由本地训练的视觉模型在本机生成，未经临床验证；不是诊断。" : "由 AI 看图服务生成，未经临床验证；不代表疼痛概率。",
       score:complete ? `<div class="pm-score-line"><strong>AI 估计 FGS 参考分：${esc(summary.total)} / ${esc(summary.max_score)}</strong><p>${needsVet ? "达到联系兽医的参考阈值，请结合猫咪状态咨询兽医。" : "参考分较低不等于没有疼痛，请留意食欲和活动变化。"}</p></div>` : `<div class="pm-score-line"><strong>可评分项目不足，未生成参考总分。</strong></div>`,
       scorable:`可评分 ${esc(summary?.scorable_count ?? 0)} / 5 项，缺失项不计零。`,
       items:pmUnitKeys.map(([key,unit,label]) => { const u = report.units?.[unit]; return {key,label,score:report.image_usable && Number.isInteger(u?.score) ? u.score : null,evidence:u?.unscorable_reason ? `原因：${u.unscorable_reason}` : (u?.evidence || "未提供观察依据")}; }),
@@ -465,11 +479,14 @@ function pmResultPage() {
   }
   const v = pmVerdict(result);
   const level = pmRisk(result.risk);
-  const showHero = v.kind === "fgs" && v.complete && level !== "unable";
+  // Local-vision results carry a calibrated risk level + confidence, so they get the same hero as FGS results.
+  const showHero = level !== "unable" && ((v.kind === "fgs" && v.complete) || (v.local && result.observation?.image_usable && result.status === "succeeded"));
   const painScore = result.raw?.pain_score == null ? null : Number(result.raw.pain_score);
   const thumb = pmFlowDone && photo && pmCurrentAnalysis === result.id ? `<img src="${esc(photo)}" alt="">` : "";
-  const hero = showHero ? UI.riskHero({level,confidence:result.confidence,qualityScore:result.quality === "—" ? null : result.quality,time:pmDate(result.date),catName:state.cat?.name,photo:thumb,text:v.needsVet ? "达到联系兽医的参考阈值，请结合猫咪整体状态咨询兽医。" : "结合五项面部表现得出的日常观察参考，请结合猫咪整体状态理解。",note:Number.isFinite(painScore) ? `风险分 ${painScore.toFixed(2)}` : null}) : "";
-  const cues = pmVisualCues(result);
+  const hero = showHero ? UI.riskHero({level,confidence:result.confidence,qualityScore:result.quality === "—" ? null : result.quality,time:pmDate(result.date),catName:state.cat?.name,photo:thumb,text:v.needsVet ? "达到联系兽医的参考阈值，请结合猫咪整体状态咨询兽医。" : v.local ? "本地视觉模型根据面部特征给出的日常观察参考，请结合猫咪整体状态理解。" : "结合五项面部表现得出的日常观察参考，请结合猫咪整体状态理解。",note:Number.isFinite(painScore) ? (v.local ? `疼痛信号 ${Math.round(painScore * 100)}%` : `风险分 ${painScore.toFixed(2)}`) : null}) : "";
+  // Cues that repeat the five-unit panel evidence verbatim add length without information.
+  const shown = new Set(v.items.map(item => String(item.evidence || "").trim()).filter(Boolean));
+  const cues = pmVisualCues(result).filter(cue => !shown.has(String(cue.evidence || "").trim()));
   const cueCard = cues.length ? `<section class="pm-card"><div class="pm-card__head"><div><h2 class="pm-card__title">关键点几何线索</h2><p class="pm-card__sub">由 48 点定位推算的视觉线索，仅作观察辅助，不是兽医临床判断。</p></div></div><ul class="pm-cue-list">${cues.map(cue => `<li><strong>${esc(cue.label)}</strong>${cue.score == null ? "" : `<span class="pm-pill pm-pill--outline pm-num">${esc(cue.score)}</span>`}<span>${esc(cue.evidence)}</span></li>`).join("")}</ul></section>` : "";
   const notes = [result.cacheSource ? `复用此前结果，未再次调用或扣次。原观察时间：${esc(pmDate(result.sourceCompleted))}` : "", result.imageExpired ? "原图已过期，当前仅保留文字观察记录。" : ""].filter(Boolean).map(text => `<p class="pm-hint">${text}</p>`).join("");
   const list = (title, items) => items.length ? `<div class="pm-result-list"><strong>${title}</strong>${items.map(text => `<p>${esc(text)}</p>`).join("")}</div>` : "";
@@ -486,15 +503,16 @@ ${pmFeedbackCard(result)}${UI.disclaimer ? UI.disclaimer() : ""}
 
 /* ---------------------------------------------------------------- 我的 me */
 const pmProviderLabels = {"local-vision":"本地训练视觉模型","multimodal":"AI 多模态看图服务","contract-demo":"流程演示（不读取照片）","reserved":"尚未接入分析模型"};
+const pmDeviceLabel = device => ({cuda:"NVIDIA GPU（CUDA）",cpu:"CPU",mps:"Apple GPU（MPS）"})[String(device || "").toLowerCase()] || device || "";
 function pmModelStatus() {
   const caps = state.capabilities || {};
   const fa = caps.face_analysis || {};
   const provider = caps.provider || fa.provider || null;
-  const flag = value => value === true ? `<span class="pm-pill pm-pill--sage">${pmIcon("check",14)}已加载</span>` : value === false ? `<span class="pm-pill pm-pill--cream">未加载</span>` : `<span class="pm-text-muted">—</span>`;
+  const flag = value => value === true ? `<span class="pm-pill pm-pill--sage">${pmIcon("check",14)}已加载</span>` : value === false ? `<span class="pm-pill pm-pill--cream">未加载</span>` : `<span class="pm-text-muted">读取中</span>`;
   const ready = caps.browse_only ? false : provider === "local-vision" ? caps.detector_loaded !== false && caps.pain_model_loaded !== false : provider === "multimodal" ? fa.observation?.configured !== false : provider === "contract-demo" ? true : null;
   const summary = caps.summary || (caps.browse_only ? "仅浏览模式：可查看档案与记录，暂不能发起新分析。" : provider === "local-vision" ? "本地模型负责质量检查、猫脸定位、48 点关键点与 FGS 五项评估。" : provider === "multimodal" ? "AI 看图服务负责观察参考，关键点由本地模型自动定位。" : provider === "contract-demo" ? "仅验证上传与任务流程，不生成健康结论。" : state.capabilities ? "分析服务尚未接入，档案与记录可正常使用。" : "正在读取服务状态…");
   const row = (label, value) => `<div class="pm-kv"><span>${label}</span><span>${value}</span></div>`;
-  return `<section class="pm-card pm-stack" aria-label="模型与服务状态"><div class="pm-card__head"><div><h2 class="pm-card__title">模型与服务状态</h2><p class="pm-card__sub">${esc(summary)}</p></div>${ready === true ? `<span class="pm-pill pm-pill--sage">运行中</span>` : ready === false ? `<span class="pm-pill pm-pill--cream">受限</span>` : ""}</div><div class="pm-kv-list">${row("分析模型",esc(pmProviderLabels[provider] || provider || "—"))}${row("模型版本",`<code>${esc(caps.model_version || fa.model_version || fa.contract || "—")}</code>`)}${row("运行设备",esc(caps.device || "—"))}${row("猫脸检测器",flag(caps.detector_loaded))}${row("疼痛评估模型",flag(caps.pain_model_loaded))}${row("医疗边界","仅健康观察，不是诊断")}</div></section>`;
+  return `<section class="pm-card pm-stack" aria-label="模型与服务状态"><div class="pm-card__head"><div><h2 class="pm-card__title">模型与服务状态</h2><p class="pm-card__sub">${esc(summary)}</p></div>${ready === true ? `<span class="pm-pill pm-pill--sage">运行中</span>` : ready === false ? `<span class="pm-pill pm-pill--cream">受限</span>` : ""}</div><div class="pm-kv-list">${row("分析模型",esc(pmProviderLabels[provider] || provider || "读取中"))}${row("模型版本",`<code>${esc(caps.model_version || fa.model_version || fa.contract || "读取中")}</code>`)}${caps.pain_model_tier ? row("疼痛模型层级",`<code>pain-${esc(caps.pain_model_tier)}</code>`) : ""}${row("运行设备",esc(pmDeviceLabel(caps.device) || (provider === "multimodal" ? "云端服务" : "读取中")))}${row("猫脸检测器",flag(caps.detector_loaded))}${row("疼痛评估模型",flag(caps.pain_model_loaded))}${row("医疗边界","仅健康观察，不是诊断")}</div></section>`;
 }
 function pmMePage() {
   const registered = api.tokens?.user_kind === "registered";
@@ -504,7 +522,7 @@ function pmMePage() {
   return pmTop("我的","猫咪档案、账户、隐私与服务状态都在这里。") + `<div class="pm-stack pm-stack--lg">
 <section aria-label="猫咪档案"><h2 class="pm-section-label">猫咪档案</h2>${cats ? `<ul class="pm-list">${cats}</ul>` : `<p class="pm-hint">还没有猫咪档案。</p>`}<button type="button" class="pm-btn pm-btn--tonal pm-btn--block pm-me-add" data-go="new-cat">${pmIcon("plus",18)}添加猫咪</button></section>
 <section class="pm-card pm-account" aria-label="账户状态"><div class="pm-account__who"><span class="pm-account__avatar">${pmIcon("user",22)}</span><div class="pm-account__text"><span class="pm-pill ${registered ? "pm-pill--sage" : "pm-pill--outline"}">${registered ? "邮箱账户" : "游客账户"}</span><h2 class="pm-card__title">${registered ? esc(api.tokens?.email) : "升级为邮箱账户"}</h2><p class="pm-card__sub">${registered ? "已登录，可在其他设备登录查看同一份记录。" : "注册后会保留当前猫咪档案与观察记录，并可在其他设备登录。"}</p></div></div>${registered ? `<button class="pm-btn pm-btn--secondary" id="logout">${pmIcon("logout",18)}退出登录</button>` : `<button class="pm-btn pm-btn--primary" id="auth">注册或登录</button>`}</section>${pilot}
-<div class="pm-grid pm-grid--2 pm-me-grid"><section class="pm-card"><h2 class="pm-card__title">本周有效健康观察</h2><strong class="pm-num pm-big-num">${weekly ?? "—"}</strong><p class="pm-hint">仅统计真实、成功且质量合格的观察。</p></section>${pmModelStatus()}</div>
+<div class="pm-grid pm-grid--2 pm-me-grid"><section class="pm-card"><h2 class="pm-card__title">本周有效健康观察</h2><strong class="pm-num pm-big-num">${weekly ?? 0}</strong><p class="pm-hint">仅统计真实、成功且质量合格的观察。</p></section>${pmModelStatus()}</div>
 <section class="pm-card pm-stack" aria-label="隐私与授权"><h2 class="pm-card__title">隐私与授权</h2><div class="pm-row pm-row--between"><div><strong>允许用于改善 AI</strong><p class="pm-card__sub">与单次分析授权完全独立，默认关闭，可随时关闭。</p></div><button class="pm-switch" id="training" role="switch" aria-checked="${state.training}" aria-label="允许用于改善 AI"><span></span></button></div><p class="pm-text-secondary">照片仅按你的单次授权完成分析。单条记录可在结果页删除；猫咪档案可在编辑页删除；也可以一次删除全部个人数据。</p><div class="pm-row pm-row--wrap"><button class="pm-btn pm-btn--danger" id="clear">${pmIcon("trash",18)}删除全部个人数据</button></div></section>
 ${UI.disclaimer ? UI.disclaimer() : ""}</div>`;
 }

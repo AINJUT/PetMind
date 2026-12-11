@@ -53,7 +53,7 @@
   }
 
   var CAPTURE_CHECKS = [
-    { key: "cat", label: "检测到猫" },
+    { key: "cat", label: "猫脸入镜" },
     { key: "frontal", label: "正脸" },
     { key: "eyes", label: "双眼" },
     { key: "ears", label: "双耳" },

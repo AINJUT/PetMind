@@ -382,6 +382,9 @@ button.pm-list__item:hover { background: var(--pm-surface-subtle); }
 .pm-quality__desc { font-size: var(--pm-text-sm); color: var(--pm-ink-secondary); max-width: 34em; margin: 0; }
 .pm-quality-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pm-space-2); }
 @media (min-width: 720px) { .pm-quality-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Inside the capture card side panel the gate is ~280px wide even on desktop: keep two columns so labels never stack vertically. */
+.pm-capture-card__panel .pm-quality-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pm-q-item__name, .pm-q-item__state { white-space: nowrap; }
 .pm-q-item { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: var(--pm-radius-md); background: var(--pm-surface); border: 1px solid var(--pm-border); }
 .pm-q-item__icon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; background: var(--bg, var(--pm-risk-low-bg)); color: var(--c, var(--pm-risk-low)); }
 .pm-q-item__icon svg { width: 16px; height: 16px; }
@@ -754,7 +757,7 @@ button.pm-list__item:hover { background: var(--pm-surface-subtle); }
 /* 记录 */
 .pm-records-baseline { margin-top: var(--pm-space-4); }
 .pm-filters { display: grid; gap: var(--pm-space-2); overflow: visible; margin-bottom: var(--pm-space-2); }
-.pm-filters .pm-chip-group { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.pm-filters .pm-chip-group { flex-wrap: wrap; row-gap: var(--pm-space-2); }
 .pm-filters .pm-chip-group::-webkit-scrollbar { display: none; }
 
 /* Result */
@@ -782,9 +785,9 @@ button.pm-list__item:hover { background: var(--pm-surface-subtle); }
 .pm-kv-list { display: grid; }
 .pm-kv { display: flex; justify-content: space-between; align-items: center; gap: var(--pm-space-3); padding: 10px 0; border-bottom: 1px solid var(--pm-divider); font-size: var(--pm-text-sm); }
 .pm-kv:last-child { border-bottom: 0; }
-.pm-kv > span:first-child { color: var(--pm-ink-muted); }
+.pm-kv > span:first-child { color: var(--pm-ink-muted); flex-shrink: 0; white-space: nowrap; }
 .pm-kv > span:last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
-.pm-kv code { font-size: var(--pm-text-xs); background: var(--pm-surface-subtle); padding: 2px 6px; border-radius: 6px; }
+.pm-kv code { display: inline-block; font-size: var(--pm-text-xs); line-height: 1.5; background: var(--pm-surface-subtle); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; text-align: left; }
 .pm-capture__photo img, .pm-capture__photo video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pm-consent i { font-style: normal; }
 .pm-consent .pm-opt { color: var(--pm-ink-muted); font-weight: var(--pm-weight-regular); font-size: var(--pm-text-2xs); margin-left: 4px; }
