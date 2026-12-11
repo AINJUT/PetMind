@@ -1141,3 +1141,11 @@ body { background: var(--pm-bg); }
   .pm-btn--hero::after, .pm-analyzing__aura { animation: none; }
   .pm-analyzing-card { animation: none; }
 }
+
+/* Final critic polish: the phone topbar is a frosted strip (scrolling copy no longer ghosts
+   behind the logo), and small supporting copy avoids one-character orphan lines (no CJK "balance": it splits words). */
+@media (max-width: 959px) {
+  .pm-topbar { background: rgba(247, 243, 235, 0.95); backdrop-filter: saturate(1.2) blur(14px); -webkit-backdrop-filter: saturate(1.2) blur(14px); }
+  .pm-topbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: linear-gradient(to bottom, rgba(247, 243, 235, 0.95), rgba(247, 243, 235, 0)); pointer-events: none; }
+}
+.pm-card__sub, .pm-risk-hero p, .pm-result-head p, .pm-hint { text-wrap: pretty; }

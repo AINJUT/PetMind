@@ -43,7 +43,7 @@ test('local vision results surface the 48-point overlay, calibrated risk and hon
   visual_cues:[{unit:'ear',score:1,evidence:'双耳间距较基线增大'}]});
  const html=c.probe.resultPage();
  assert.match(html,/id="auto-face-canvas"/);
- assert.match(html,/pm-risk-hero/);assert.match(html,/AI 可信度 <b>83%/);assert.match(html,/风险分 0\.42/);
+ assert.match(html,/pm-risk-hero/);assert.match(html,/AI 可信度 <b>83%/);assert.match(html,/风险分 <b>0\.42<\/b>/);
  assert.match(html,/双耳轻度外展/);assert.match(html,/关键点几何线索/);assert.match(html,/不是兽医临床判断/);
  assert.match(html,/医疗免责声明/);assert.doesNotMatch(html,/流程演示|演示记录|演示数据/);
 });
