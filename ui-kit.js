@@ -220,7 +220,15 @@
     ginger: { fur: "#E8B47F", shade: "#D59858", stripe: "#C27B41", muzzle: "#F8EADB", ear: "#EDB8AA", iris: "#C9B451", bgA: "#F6E9D8", bgB: "#E3EDE7" },
     grey: { fur: "#AEB7BD", shade: "#959FA6", stripe: null, muzzle: "#D9DEE1", ear: "#D9B4AE", iris: "#D9A441", bgA: "#E8EEF0", bgB: "#F4ECE2" },
     cream: { fur: "#F1E4D1", shade: "#DCC7A9", stripe: "#9C8470", muzzle: "#FBF5EC", ear: "#9C8470", iris: "#7FA6C9", bgA: "#EEF3EF", bgB: "#F7EBDD" },
-    tuxedo: { fur: "#3E4441", shade: "#2E3331", stripe: null, muzzle: "#F7F5F0", ear: "#C99A93", iris: "#B9C25A", bgA: "#EFE8DE", bgB: "#E3ECE8" }
+    tuxedo: { fur: "#3E4441", shade: "#2E3331", stripe: null, muzzle: "#F7F5F0", ear: "#C99A93", iris: "#B9C25A", bgA: "#EFE8DE", bgB: "#E3ECE8" },
+    tabby: { fur: "#B39A7C", shade: "#8E7558", stripe: "#5E4B3A", muzzle: "#F1E6D6", ear: "#D9AFA4", iris: "#A9B65A", bgA: "#F1E9DC", bgB: "#E4EDE8" },
+    calico: { fur: "#FBF6EE", shade: "#E9DFD0", stripe: null, muzzle: "#FFFDF8", ear: "#EDB8AA", iris: "#C9A84A", bgA: "#F7ECE0", bgB: "#E6EFEA", patches: ["#E09A5B", "#4A423D"] },
+    golden: { fur: "#E9C98E", shade: "#C99F5E", stripe: null, muzzle: "#FBF1DE", ear: "#E7B3A2", iris: "#5E9C74", bgA: "#F8EEDA", bgB: "#E7EEE6" },
+    silver: { fur: "#DCE1E4", shade: "#B4BCC2", stripe: "#8E979D", muzzle: "#F6F7F8", ear: "#E4B9B2", iris: "#6FA77B", bgA: "#EBF0F2", bgB: "#F4EEE6" },
+    pointed: { fur: "#F2E8DA", shade: "#D9C8B2", stripe: null, muzzle: "#6B5546", ear: "#6B5546", iris: "#6E9FD6", bgA: "#EDF1F4", bgB: "#F6ECDF", mask: "#7A6253" },
+    black: { fur: "#3A3735", shade: "#262422", stripe: null, muzzle: "#4A4644", ear: "#8C6E6A", iris: "#D9B43F", bgA: "#F1E9DD", bgB: "#E2EAE6" },
+    white: { fur: "#FFFDF9", shade: "#ECE6DC", stripe: null, muzzle: "#FFFFFF", ear: "#F2BDB4", iris: "#7FB3D9", bgA: "#EAF1EE", bgB: "#F6ECE0" },
+    hairless: { fur: "#EBC7B6", shade: "#D7A895", stripe: null, muzzle: "#F2D6C9", ear: "#E3A796", iris: "#8DB87A", bgA: "#F6ECE4", bgB: "#E6EEEA" }
   };
 
   var CAT_LANDMARKS = (function () {
@@ -267,6 +275,9 @@
     var stripes = c.stripe ? '<g stroke="' + c.stripe + '" stroke-width="3.2" stroke-linecap="round" fill="none" opacity=".8">' +
       '<path d="M112 72q2 10-1 19"/><path d="M120 66v24"/><path d="M128 72q-2 10 1 19"/>' +
       '<path d="M48 120q9 2 16 0"/><path d="M50 132q8 1 14-2"/><path d="M192 120q-9 2-16 0"/><path d="M190 132q-8 1-14-2"/></g>' : "";
+    var patches = c.patches ? '<path d="M64 78c18-12 40-10 50 2-4 16-22 26-40 24-10-6-14-16-10-26z" fill="' + c.patches[0] + '" opacity=".92"/>' +
+      '<path d="M150 72c16-4 32 4 38 18 2 12-6 22-18 22-14-2-22-12-24-24z" fill="' + c.patches[1] + '" opacity=".9"/>' : "";
+    var mask = c.mask ? '<ellipse cx="120" cy="146" rx="34" ry="30" fill="' + c.mask + '" opacity=".55"/>' : "";
     var tuxedoBlaze = opts.coat === "tuxedo" ? '<path d="M120 92c-8 14-22 30-22 48 0 18 10 30 22 30s22-12 22-30c0-18-14-34-22-48z" fill="' + c.muzzle + '"/>' : "";
     var svg = '<svg viewBox="' + vb + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + escapeHtml(opts.title || "猫咪示例照片（设计预览插画）") + '" preserveAspectRatio="xMidYMid slice">' +
       "<defs>" +
@@ -280,7 +291,7 @@
       '<path d="M58 104 62 42q3-7 10-3l34 31z" fill="url(#' + id + 'fur)"/><path d="M182 104 178 42q-3-7-10-3l-34 31z" fill="url(#' + id + 'fur)"/>' +
       '<path d="M68 90 71 54l25 21z" fill="' + c.ear + '" opacity=".85"/><path d="M172 90l-3-36-25 21z" fill="' + c.ear + '" opacity=".85"/>' +
       '<path d="M120 64c42 0 74 26 77 62 3 36-30 62-77 62s-80-26-77-62c3-36 35-62 77-62z" fill="url(#' + id + 'fur)"/>' +
-      tuxedoBlaze + stripes +
+      patches + mask + tuxedoBlaze + stripes +
       '<ellipse cx="107" cy="153" rx="17" ry="13" fill="' + c.muzzle + '"/><ellipse cx="133" cy="153" rx="17" ry="13" fill="' + c.muzzle + '"/>' +
       '<ellipse cx="120" cy="168" rx="12" ry="7" fill="' + c.muzzle + '"/>' +
       eye(92, 122) + eye(148, 122) +
@@ -767,13 +778,14 @@
   }
 
   /* ------------------------------------------------ cat context (header + sheet) */
-  /** Compact current-cat header; the only cat switcher entry. opts: { name, meta, coat, attr } */
+  /** Compact current-cat header; the only cat switcher entry. opts: { name, meta, coat, attr, extra (trusted HTML, e.g. humanAgePill) } */
   function catHeader(opts) {
     opts = opts || {};
     return '<button type="button" class="pm-cat-header" ' + (opts.attr || "data-cat-sheet") + ' aria-haspopup="dialog" aria-label="切换猫咪，当前：' + escapeHtml(opts.name || "") + '">' +
       avatar({ coat: opts.coat || "ginger", size: "md", name: opts.name }) +
       '<span class="pm-cat-header__text"><span class="pm-cat-header__name">' + escapeHtml(opts.name || "你的猫咪") + "</span>" +
-      (opts.meta ? '<span class="pm-cat-header__meta">' + escapeHtml(opts.meta) + "</span>" : "") + "</span>" +
+      (opts.meta ? '<span class="pm-cat-header__meta">' + escapeHtml(opts.meta) + "</span>" : "") +
+      (opts.extra ? '<span class="pm-cat-header__extra">' + opts.extra + "</span>" : "") + "</span>" +
       '<span class="pm-cat-header__chev">' + icon("chevronDown", { size: 18 }) + "</span></button>";
   }
 
@@ -790,6 +802,196 @@
     return '<div class="pm-modal-backdrop" data-sheet-close><section class="pm-modal pm-sheet" role="dialog" aria-modal="true" aria-label="切换猫咪"><div class="pm-modal__grip"></div>' +
       '<h2 class="pm-modal__title">切换猫咪</h2><div class="pm-sheet-list">' + rows + "</div>" +
       '<button type="button" class="pm-btn pm-btn--tonal pm-btn--block" data-go="new-cat">' + icon("plus") + "添加猫咪</button></section></div>";
+  }
+
+  /* ------------------------------------------- cat profile · human-age delight */
+  /**
+   * Cat age → human-equivalent years (AAHA/AAFP feline life-stage chart).
+   *   0–12 m : kitten scale 1m≈1, 2m≈3, 3m≈4, 4m≈6, 5m≈8, 6m≈10, 9m≈13, 12m≈15 (linear between anchors)
+   *   12–24 m: 15 → 24 linearly
+   *   > 24 m : 24 + (years − 2) × 4
+   * Returns a whole number of human years, or null for missing / invalid input.
+   */
+  var KITTEN_SCALE = [[0, 0], [1, 1], [2, 3], [3, 4], [4, 6], [5, 8], [6, 10], [9, 13], [12, 15]];
+  function catHumanAge(ageMonths) {
+    if (ageMonths === null || ageMonths === undefined || ageMonths === "") return null;
+    var m = Number(ageMonths);
+    if (!isFinite(m) || m < 0) return null;
+    var h;
+    if (m <= 12) {
+      for (var i = 1; i < KITTEN_SCALE.length; i++) {
+        var a = KITTEN_SCALE[i - 1], b = KITTEN_SCALE[i];
+        if (m <= b[0]) { h = a[1] + (m - a[0]) * (b[1] - a[1]) / (b[0] - a[0]); break; }
+      }
+    } else if (m <= 24) h = 15 + (m - 12) * 9 / 12;
+    else h = 24 + (m / 12 - 2) * 4;
+    return Math.max(m > 0 ? 1 : 0, Math.round(h));
+  }
+
+  var LIFE_STAGES = [
+    { key: "baby", max: 6, title: "奶猫期", badge: "奶呼呼", tone: "peach",
+      comment: "{name} 还是奶呼呼的幼儿园小团子，对世界充满好奇，每次呼噜都在向你撒娇呀。" },
+    { key: "kitten", max: 12, title: "幼猫成长期", badge: "小机灵鬼", tone: "sun",
+      comment: "相当于人类初中生，{name} 正是爱探险、爱黏人、精力旺盛的小机灵鬼~" },
+    { key: "junior", max: 36, title: "活力青年期", badge: "青春正好", tone: "leaf",
+      comment: "活力满满的大学生年纪！{name} 跑酷、巡逻、霸占键盘，都是青春正当时的证明。" },
+    { key: "prime", max: 84, title: "优雅壮年期", badge: "沉稳可靠", tone: "sage",
+      comment: "稳重体面的职场精英猫，{name} 外表偶尔高冷，心里其实把你当成全世界最靠谱的依靠。" },
+    { key: "mature", max: 132, title: "温柔熟龄期", badge: "从容温柔", tone: "amber",
+      comment: "{name} 步入从容温和的熟龄时光，更偏爱安静晒太阳和陪在你身边，定期记录日常变化会很安心哦。" },
+    { key: "senior", max: Infinity, title: "珍贵老年期", badge: "老宝贝", tone: "rose",
+      comment: "{name} 已经陪你走过相当于人类 {humanAge} 岁的温柔岁月，是值得捧在手心的老宝贝，平时多留意关节、食欲和舒适度吧。" }
+  ];
+  function catLifeStage(ageMonths) {
+    var m = Number(ageMonths);
+    if (ageMonths === null || ageMonths === undefined || ageMonths === "" || !isFinite(m) || m < 0) return null;
+    for (var i = 0; i < LIFE_STAGES.length; i++) if (m < LIFE_STAGES[i].max) return LIFE_STAGES[i];
+    return LIFE_STAGES[LIFE_STAGES.length - 1];
+  }
+  /** "3 岁" · "2 岁 6 个月" · "5 个月" · "不满 1 个月" */
+  function formatCatAge(ageMonths) {
+    var m = Math.floor(Number(ageMonths));
+    if (ageMonths === null || ageMonths === undefined || ageMonths === "" || !isFinite(m) || m < 0) return "";
+    if (m === 0) return "不满 1 个月";
+    var y = Math.floor(m / 12), r = m % 12;
+    if (!y) return r + " 个月";
+    return r ? y + " 岁 " + r + " 个月" : y + " 岁";
+  }
+  /** Full insight: { ageMonths, ageText, humanAge, stage, comment }. Names fall back to 小家伙. */
+  function catAgeInsight(ageMonths, name) {
+    var stage = catLifeStage(ageMonths);
+    var humanAge = catHumanAge(ageMonths);
+    if (!stage || humanAge == null) return null;
+    var who = String(name == null ? "" : name).trim() || "小家伙";
+    return {
+      ageMonths: Math.floor(Number(ageMonths)), ageText: formatCatAge(ageMonths), humanAge: humanAge,
+      stage: stage, comment: stage.comment.replace(/\{name\}/g, who).replace(/\{humanAge\}/g, String(humanAge))
+    };
+  }
+  /** Whole months between an ISO date (YYYY-MM-DD) and `now`; null if invalid or in the future. */
+  function monthsSince(isoDate, now) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ""));
+    if (!match) return null;
+    var y = +match[1], mo = +match[2] - 1, d = +match[3];
+    var born = new Date(y, mo, d);
+    if (born.getFullYear() !== y || born.getMonth() !== mo || born.getDate() !== d) return null;
+    now = now || new Date();
+    if (born.getTime() > now.getTime()) return null;
+    var months = (now.getFullYear() - y) * 12 + (now.getMonth() - mo) - (now.getDate() < d ? 1 : 0);
+    return Math.max(0, months);
+  }
+
+  var STAGE_ICONS = {
+    baby: '<path d="M12 20c-4.2 0-7-2.6-7-6.2 0-2.3 1.2-4 3-5l-.6-4.3 3.2 2.6h2.8l3.2-2.6-.6 4.3c1.8 1 3 2.7 3 5 0 3.6-2.8 6.2-7 6.2z"/><path d="M9.8 13.2v.01M14.2 13.2v.01M11 16.2c.6.5 1.4.5 2 0"/>',
+    paw: '<ellipse cx="12" cy="15.6" rx="4.2" ry="3.6"/><circle cx="6.6" cy="10.6" r="1.9"/><circle cx="17.4" cy="10.6" r="1.9"/><circle cx="9.6" cy="6.6" r="1.9"/><circle cx="14.4" cy="6.6" r="1.9"/>'
+  };
+  function pawIcon(opts) {
+    opts = opts || {};
+    var size = opts.size || 18;
+    return '<svg class="' + escapeHtml(opts.className || "pm-icon") + '" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">' + STAGE_ICONS.paw + "</svg>";
+  }
+
+  /**
+   * Warm "人类年龄小惊喜" card. opts: { ageMonths, name, empty }.
+   * Without a usable age it renders a gentle placeholder so the slot never jumps.
+   */
+  function humanAgeCard(opts) {
+    opts = opts || {};
+    var info = catAgeInsight(opts.ageMonths, opts.name);
+    if (!info) {
+      return '<div class="pm-age-card is-empty" data-age-card aria-live="polite">' +
+        '<span class="pm-age-card__badge">' + pawIcon({ size: 20 }) + "</span>" +
+        '<div class="pm-age-card__body"><span class="pm-age-card__eyebrow">人类年龄小惊喜</span>' +
+        '<p class="pm-age-card__comment">' + escapeHtml(opts.empty || "填一下年龄或生日，看看它相当于人类几岁吧~") + "</p></div></div>";
+    }
+    return '<div class="pm-age-card" data-age-card data-stage="' + info.stage.key + '" data-tone="' + info.stage.tone + '" aria-live="polite">' +
+      '<span class="pm-age-card__badge">' + (info.stage.key === "baby" ? icon("heart", { size: 20 }) : pawIcon({ size: 20 })) + "</span>" +
+      '<div class="pm-age-card__body">' +
+      '<span class="pm-age-card__eyebrow">人类年龄小惊喜 · ' + escapeHtml(info.ageText) + "</span>" +
+      '<strong class="pm-age-card__headline">相当于人类约 <em class="pm-num">' + info.humanAge + "</em> 岁</strong>" +
+      '<span class="pm-age-card__stage"><span class="pm-pill pm-age-card__pill">' + escapeHtml(info.stage.title) + "</span>" +
+      '<span class="pm-age-card__tag">' + escapeHtml(info.stage.badge) + "</span></span>" +
+      '<p class="pm-age-card__comment">“' + escapeHtml(info.comment) + "”</p></div></div>";
+  }
+  /** Compact daily pill: "3 岁 · 人类约 28 岁". */
+  function humanAgePill(ageMonths) {
+    var info = catAgeInsight(ageMonths, "");
+    if (!info) return "";
+    return '<span class="pm-age-pill" data-stage="' + info.stage.key + '">' + pawIcon({ size: 12 }) +
+      escapeHtml(info.ageText) + " · 人类约 " + info.humanAge + " 岁</span>";
+  }
+
+  /* Curated breeds → default illustrated coat. */
+  var CAT_BREEDS = [
+    { label: "英国短毛猫", coat: "grey" }, { label: "美国短毛猫", coat: "silver" }, { label: "布偶猫", coat: "cream" },
+    { label: "橘猫", coat: "ginger" }, { label: "狸花猫", coat: "tabby" }, { label: "三花猫", coat: "calico" },
+    { label: "奶牛猫", coat: "tuxedo" }, { label: "金渐层", coat: "golden" }, { label: "银渐层", coat: "silver" },
+    { label: "暹罗猫", coat: "pointed" }, { label: "缅因猫", coat: "tabby" }, { label: "加菲猫", coat: "ginger" },
+    { label: "无毛猫", coat: "hairless" }, { label: "苏格兰折耳猫", coat: "grey" }, { label: "德文卷毛猫", coat: "cream" },
+    { label: "中华田园猫", coat: "tabby" }, { label: "其他", coat: null }
+  ];
+  var CAT_COATS = [
+    { label: "橘色", coat: "ginger" }, { label: "狸花", coat: "tabby" }, { label: "蓝灰", coat: "grey" },
+    { label: "银色", coat: "silver" }, { label: "金色", coat: "golden" }, { label: "奶油重点色", coat: "cream" },
+    { label: "三花", coat: "calico" }, { label: "黑白", coat: "tuxedo" }, { label: "纯黑", coat: "black" },
+    { label: "纯白", coat: "white" }, { label: "重点色", coat: "pointed" }
+  ];
+  var COAT_WORDS = [[/三花|玳瑁|calico/i, "calico"], [/奶牛|黑白|tuxedo/i, "tuxedo"], [/重点|暹罗|海豹|point/i, "pointed"],
+    [/金/, "golden"], [/银|silver/i, "silver"], [/狸|虎斑|tabby/i, "tabby"], [/橘|橙|红|ginger|orange/i, "ginger"],
+    [/蓝|灰|grey|gray|blue/i, "grey"], [/奶油|奶|米|cream/i, "cream"], [/黑|black/i, "black"], [/白|white/i, "white"], [/无毛|hairless/i, "hairless"]];
+  /** Resolve the illustrated avatar coat from a coat colour (label or key) and/or breed. */
+  function coatKey(coatColor, breed) {
+    var c = String(coatColor == null ? "" : coatColor).trim();
+    if (c && COATS[c]) return c;
+    for (var i = 0; c && i < CAT_COATS.length; i++) if (CAT_COATS[i].label === c) return CAT_COATS[i].coat;
+    for (var j = 0; c && j < COAT_WORDS.length; j++) if (COAT_WORDS[j][0].test(c)) return COAT_WORDS[j][1];
+    var b = String(breed == null ? "" : breed).trim();
+    for (var k = 0; b && k < CAT_BREEDS.length; k++) if (CAT_BREEDS[k].label === b && CAT_BREEDS[k].coat) return CAT_BREEDS[k].coat;
+    for (var n = 0; b && n < COAT_WORDS.length; n++) if (COAT_WORDS[n][0].test(b)) return COAT_WORDS[n][1];
+    return "ginger";
+  }
+  /**
+   * Breed quick-pick chips + "其他" custom input. opts: { value, name }
+   * A value outside the curated list selects 其他 and pre-fills the custom input.
+   */
+  function breedPicker(opts) {
+    opts = opts || {};
+    var value = String(opts.value == null ? "" : opts.value).trim();
+    var known = CAT_BREEDS.some(function (b) { return b.label === value && b.label !== "其他"; });
+    var custom = value && !known;
+    var chips = CAT_BREEDS.map(function (b) {
+      var on = b.label === "其他" ? custom : b.label === value;
+      return '<button type="button" class="pm-chip pm-breed-chip' + (on ? " is-selected" : "") + '" data-breed="' + escapeHtml(b.label) + '" aria-pressed="' + on + '">' +
+        (b.coat ? '<span class="pm-breed-chip__dot" data-coat="' + b.coat + '"></span>' : "") + escapeHtml(b.label === "其他" ? "其他品种" : b.label) + "</button>";
+    }).join("");
+    return '<div class="pm-breed-picker" data-breed-picker><div class="pm-chip-group pm-breed-chips" role="group" aria-label="选择品种">' + chips + "</div>" +
+      '<input class="pm-input pm-breed-custom" name="breed_custom" maxlength="100" placeholder="写下它的品种，例如：孟加拉豹猫" value="' + escapeHtml(custom ? value : "") + '"' + (custom ? "" : " hidden") + ">" +
+      '<input type="hidden" name="breed" value="' + escapeHtml(custom ? "其他" : value) + '"></div>';
+  }
+  /** Coat colour chips. opts: { value } */
+  function coatPicker(opts) {
+    opts = opts || {};
+    var value = String(opts.value == null ? "" : opts.value).trim();
+    var chips = CAT_COATS.map(function (c) {
+      var on = c.label === value || (c.coat === value && !CAT_COATS.some(function (x) { return x.label === value; }));
+      return '<button type="button" class="pm-chip pm-coat-chip' + (on ? " is-selected" : "") + '" data-coat-pick="' + escapeHtml(c.label) + '" aria-pressed="' + on + '">' +
+        '<span class="pm-breed-chip__dot" data-coat="' + c.coat + '"></span>' + escapeHtml(c.label) + "</button>";
+    }).join("");
+    return '<div class="pm-chip-group pm-coat-chips" role="group" aria-label="选择毛色">' + chips + "</div>" +
+      '<input type="hidden" name="coat_color" value="' + escapeHtml(value) + '">';
+  }
+
+  /** Time-of-day greeting with a gentle companion line. */
+  function dayGreeting(hour, name) {
+    var h = Number(hour);
+    var who = String(name == null ? "" : name).trim();
+    var g = !isFinite(h) || h < 5 ? ["夜深了", "早点休息吧，{name}也会在你身边安静地打个盹。"]
+      : h < 9 ? ["早安", "新的一天，和{name}一起慢慢醒来，留意它今天的小表情。"]
+      : h < 12 ? ["上午好", "今天也和{name}一起，留心它藏起来的小情绪。"]
+      : h < 17 ? ["午后暖阳", "趁{name}晒太阳发呆的时候，轻轻拍一张就好。"]
+      : h < 20 ? ["傍晚好", "忙完一天，看看{name}今天过得舒不舒服吧。"]
+      : ["夜深了", "灯光柔和的时候，{name}最放松，也最适合温柔地看看它。"];
+    return { title: g[0], line: g[1].replace(/\{name\}/g, who || "猫咪") };
   }
 
   /** Compact green bar shown instead of the full gate when the photo passes. opts: { score } */
@@ -818,6 +1020,10 @@
     qualityGauge: qualityGauge, qualityGate: qualityGate,
     analyzingState: analyzingState,
     trendChart: trendChart, trendLegend: trendLegend, sparkline: sparkline, baselineProgress: baselineProgress, baselineDeviation: baselineDeviation,
-    NAV: NAV, tabBar: tabBar, rail: rail, catHeader: catHeader, catSheet: catSheet, qualityPassBar: qualityPassBar
+    NAV: NAV, tabBar: tabBar, rail: rail, catHeader: catHeader, catSheet: catSheet, qualityPassBar: qualityPassBar,
+    // cat profile delight
+    catHumanAge: catHumanAge, catLifeStage: catLifeStage, catAgeInsight: catAgeInsight, formatCatAge: formatCatAge, monthsSince: monthsSince,
+    humanAgeCard: humanAgeCard, humanAgePill: humanAgePill, pawIcon: pawIcon, LIFE_STAGES: LIFE_STAGES,
+    CAT_BREEDS: CAT_BREEDS, CAT_COATS: CAT_COATS, coatKey: coatKey, breedPicker: breedPicker, coatPicker: coatPicker, dayGreeting: dayGreeting
   };
 });

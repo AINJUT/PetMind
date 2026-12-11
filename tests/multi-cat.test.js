@@ -84,7 +84,7 @@ test("an empty account creates its first cat inline on 观察 and lands ready to
   assert.equal(context.probe.getState().cat?.id, "first-cat");
   assert.match(app.innerHTML, /豆包/);
   assert.match(app.innerHTML, /拍照观察/);
-  assert.equal(toast.textContent, "档案已保存");
+  assert.equal(toast.textContent, "欢迎 豆包 来到 PetMind！以后一起温柔守护它");
 });
 
 test("returning to a cat ignores an older request for the same cat", async () => {
