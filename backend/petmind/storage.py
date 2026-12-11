@@ -112,7 +112,11 @@ class LocalStorageProvider(StorageProvider):
     def list_keys(self):
         if not self.root.exists():
             return []
-        return [str(path.relative_to(self.root)) for path in self.root.rglob("*") if path.is_file() and not path.name.endswith(".upload")]
+        return [
+            path.relative_to(self.root).as_posix()
+            for path in self.root.rglob("*")
+            if path.is_file() and not path.name.endswith(".upload")
+        ]
 
     def health(self) -> bool:
         self.root.mkdir(parents=True, exist_ok=True)
