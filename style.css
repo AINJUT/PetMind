@@ -1470,3 +1470,149 @@ body { background: var(--pm-bg); }
 @media (prefers-reduced-motion: reduce) {
   .pm-analyzing-art__stars, .pm-analyzing-art__glow { animation: none; }
 }
+
+/* ==========================================================================
+   Layer 5 · Colorful Caravan · jewel watercolor washes (吉普赛多彩手记)
+   Every screen gets its own soft Morandi jewel canvas (data-mood on .pm-app),
+   cards inside a page carry distinct, harmonious tints, and six more 立绘 join
+   as quiet stickers. Guardrails: low saturation, dark forest ink on light tints,
+   the tile band only as a slender 8–10px trim, two to three focal 立绘 per view.
+   ========================================================================== */
+
+/* ---- Tapestry tile trim (the real zellige strip, cropped to its top tile row) */
+.pm-kilim-band, .pm-topbar::before, .pm-rail__crest::after, .pm-tile-trim {
+  background: var(--pm-tile-band) 0 0 / 160px auto repeat-x, #F1E4CF;
+}
+.pm-kilim-band { height: 8px; opacity: 0.92; border-radius: 3px; box-shadow: 0 0 0 1px rgba(196, 146, 69, 0.35); }
+.pm-topbar::before { height: 6px; opacity: 0.9; }
+
+/* ---- Page canvases ------------------------------------------------------- */
+.pm-app { --pm-mood-a: var(--pm-jewel-saffron); --pm-mood-b: var(--pm-jewel-turquoise); --pm-mood-c: var(--pm-jewel-terracotta); --pm-mood-base: #F8EEDF; }
+.pm-app[data-mood] { background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath d='M22 3L41 22 22 41 3 22z' fill='none' stroke='rgba(201,154,78,0.10)' stroke-width='1'/%3E%3C/svg%3E"),
+  radial-gradient(70vw 60vh at 0% 0%, var(--pm-mood-a), transparent 72%),
+  radial-gradient(64vw 56vh at 100% 0%, var(--pm-mood-b), transparent 72%),
+  radial-gradient(70vw 60vh at 0% 100%, var(--pm-mood-c), transparent 72%),
+  radial-gradient(60vw 50vh at 100% 100%, var(--pm-mood-b), transparent 74%),
+  linear-gradient(172deg, var(--pm-mood-a) 0%, var(--pm-mood-base) 34%, var(--pm-mood-b) 66%, var(--pm-mood-c) 100%);
+  background-color: var(--pm-mood-base); }
+/* 观察 · sunlit saffron + turquoise oasis + terracotta blush */
+.pm-app[data-mood="saffron"] { --pm-mood-a: #F7E3C2; --pm-mood-b: #D7ECE8; --pm-mood-c: #F4DDD3; --pm-mood-base: #F9EFE1; }
+/* 记录 · peacock-sage → parchment → starlit lavender journal */
+.pm-app[data-mood="peacock"] { --pm-mood-a: #DDEDE8; --pm-mood-b: #F3EAD8; --pm-mood-c: #E8DFEE; --pm-mood-base: #EEF2EA; }
+/* 我的 · dusty rose-terracotta → amber → lavender-plum courtyard */
+.pm-app[data-mood="rose"] { --pm-mood-a: #F5E2DE; --pm-mood-b: #F7EBDA; --pm-mood-c: #ECE0EB; --pm-mood-base: #F8EEE6; }
+/* 结果 · risk-responsive jewel atmospheres */
+.pm-app[data-mood="result-low"] { --pm-mood-a: #DCEFE6; --pm-mood-b: #F8E8C6; --pm-mood-c: #E4F0EA; --pm-mood-base: #F4F1E4; }
+.pm-app[data-mood="result-medium"] { --pm-mood-a: #F9E6C2; --pm-mood-b: #F5DED2; --pm-mood-c: #F8EAD3; --pm-mood-base: #FAF0E2; }
+.pm-app[data-mood="result-high"] { --pm-mood-a: #ECE0EA; --pm-mood-b: #F7E6C9; --pm-mood-c: #EFE2EC; --pm-mood-base: #F6EEE8; }
+/* 分析中 · celestial peacock twilight */
+.pm-app[data-mood="twilight"] { --pm-mood-a: #D6E8E5; --pm-mood-b: #F3E6CB; --pm-mood-c: #DFE6EC; --pm-mood-base: #EEF0EA; }
+@media (max-width: 959px) {
+  .pm-app[data-mood] .pm-topbar { background: linear-gradient(90deg, var(--pm-mood-a), var(--pm-mood-base) 50%, var(--pm-mood-b)); }
+  .pm-app[data-mood] .pm-topbar::after { background: linear-gradient(to bottom, color-mix(in srgb, var(--pm-mood-base) 92%, transparent), transparent); }
+}
+
+/* ---- Desktop rail: deep peacock crest + tile ribbon + tinted parchment ---- */
+@media (min-width: 960px) {
+  .pm-rail { background:
+    radial-gradient(120% 40% at 0% 100%, rgba(214, 154, 66, 0.16), transparent 70%),
+    radial-gradient(120% 40% at 100% 62%, rgba(198, 106, 72, 0.10), transparent 70%),
+    linear-gradient(180deg, #FBF2E3 0%, #F7EADF 55%, #F1E6EC 100%); }
+  .pm-rail__crest { background: radial-gradient(120% 90% at 50% 0%, #22605A 0%, var(--pm-rail-emerald) 60%, #113634 100%); border-bottom: 0; }
+  .pm-rail__crest::after { bottom: -10px; height: 10px; box-shadow: 0 1px 0 var(--pm-brass), 0 -1px 0 var(--pm-brass); }
+  .pm-rail__item:hover { background: rgba(198, 106, 72, 0.10); }
+  .pm-rail__item.is-active { background: linear-gradient(180deg, #22625D, var(--pm-rail-emerald)); box-shadow: inset 3px 0 0 var(--pm-saffron), inset 0 0 0 1px rgba(232, 207, 156, 0.55), 0 10px 22px -12px rgba(23, 63, 60, 0.7); }
+  .pm-rail__note { background: linear-gradient(160deg, rgba(253, 241, 234, 0.95), rgba(246, 236, 242, 0.95)); border-color: rgba(198, 106, 72, 0.3); }
+}
+
+/* ---- Round cartoon stickers (quiet companions, never focal) --------------- */
+.pm-gypsy-sticker { position: relative; display: block; flex-shrink: 0; width: 64px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #FBF4E7; box-shadow: 0 0 0 1.5px var(--pm-brass), 0 0 0 4px rgba(255, 250, 240, 0.9), 0 0 0 5px var(--pm-brass-hair), 0 10px 20px -12px rgba(74, 48, 24, 0.5); }
+.pm-gypsy-sticker img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 50% 40%; transform: scale(1.12); }
+
+/* ---- 观察 · card color stories ------------------------------------------- */
+/* Daily portrait: sunlit saffron-apricot + antique-gold arch */
+.pm-portrait-card.pm-caravan-hero { background: radial-gradient(90% 120% at 100% 0%, rgba(214, 154, 66, 0.22), transparent 60%), radial-gradient(70% 90% at 0% 100%, rgba(198, 106, 72, 0.10), transparent 70%), linear-gradient(140deg, #FFF6E5, #FAE8CE); border-color: rgba(196, 146, 69, 0.6); }
+.pm-caravan-hero .pm-gypsy-art--arch .pm-gypsy-art__frame { background: #FAE8CE; box-shadow: 0 0 0 4px #FFF4E0, 0 0 0 5px var(--pm-brass), 0 20px 36px -20px rgba(74, 48, 24, 0.55); }
+.pm-caravan-slip { background: linear-gradient(135deg, rgba(255, 250, 240, 0.75), rgba(244, 221, 211, 0.55)); border-color: rgba(198, 106, 72, 0.24); }
+.pm-caravan-slip.has-badge { grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.pm-caravan-slip.has-badge > em, .pm-caravan-slip.has-badge > span:not(.pm-gypsy-sticker) { grid-column: 2; }
+.pm-caravan-slip__badge.pm-gypsy-sticker { grid-column: 1; grid-row: 1 / span 2; width: 40px; box-shadow: 0 0 0 1.5px var(--pm-brass), 0 0 0 3px #FFF6E5; }
+/* Capture studio: crisp peacock-turquoise, emerald top accent */
+.pm-capture-card { background: radial-gradient(70% 45% at 100% 0%, rgba(29, 86, 82, 0.08), transparent 70%), linear-gradient(180deg, #EDF6F3 0%, #FAF7F0 100%); border-color: rgba(29, 86, 82, 0.28); box-shadow: inset 0 3px 0 rgba(29, 86, 82, 0.72), var(--pm-shadow-tapestry); }
+.pm-capture-card .pm-studio-frame { background: #F4F8F3; }
+.pm-capture-companion { border-top-color: rgba(29, 86, 82, 0.22); }
+/* Today status: warm terracotta blush, hammock nap banner when unobserved */
+.pm-today.pm-today--status { background: radial-gradient(80% 70% at 100% 0%, rgba(198, 106, 72, 0.10), transparent 70%), linear-gradient(160deg, #FDF1EA, #FFF9F2); border-color: rgba(198, 106, 72, 0.32); }
+.pm-today--status .pm-fact { background: rgba(255, 252, 247, 0.92); }
+.pm-today__nap { margin: 0 0 8px; }
+.pm-today__nap.pm-gypsy-art--wide .pm-gypsy-art__frame { aspect-ratio: 16 / 5.4; border-radius: 14px; border-color: rgba(196, 146, 69, 0.7); box-shadow: 0 0 0 3px #FFF6EE, 0 0 0 4px var(--pm-brass-hair); }
+.pm-today__nap img { object-position: 50% 52%; }
+.pm-today__nap .pm-gypsy-art__corner { display: none; }
+/* Daily care inspiration: mulberry-lavender plum + tea cat */
+.pm-care-tip { background: radial-gradient(70% 80% at 100% 0%, rgba(123, 62, 84, 0.08), transparent 70%), linear-gradient(150deg, #F6ECF2 0%, #FDF6F0 100%); border-color: rgba(123, 62, 84, 0.24); }
+.pm-care-tip.has-sticker { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 16px; align-items: start; }
+.pm-care-tip__sticker.pm-gypsy-sticker { width: 76px; margin-top: 4px; box-shadow: 0 0 0 1.5px var(--pm-brass), 0 0 0 4px #FAF0F2, 0 0 0 5px rgba(123, 62, 84, 0.22), 0 10px 20px -12px rgba(74, 48, 24, 0.45); }
+.pm-care-tip__copy { display: grid; gap: 6px; min-width: 0; }
+.pm-care-tip__copy > * { margin: 0; }
+
+/* ---- 人类年龄小惊喜 keepsake: life-stage jewel gradient + matching 立绘 ------- */
+.pm-age-card.has-sticker { align-items: center; }
+.pm-age-card__sticker.pm-gypsy-sticker { width: 72px; animation: pm-pop 620ms var(--pm-ease-spring) 120ms both; }
+.pm-age-card[data-age-mood="turquoise"] { background: radial-gradient(70% 90% at 100% 100%, rgba(214, 154, 66, 0.14), transparent 70%), linear-gradient(140deg, #DDEFEB 0%, #FCEEDB 100%); border-color: rgba(29, 86, 82, 0.3); }
+.pm-age-card[data-age-mood="saffron"] { background: radial-gradient(70% 90% at 100% 100%, rgba(198, 106, 72, 0.14), transparent 70%), linear-gradient(140deg, #FBEBCB 0%, #F7DED3 100%); border-color: rgba(198, 106, 72, 0.34); }
+.pm-age-card[data-age-mood="plum"] { background: radial-gradient(70% 90% at 100% 100%, rgba(196, 146, 69, 0.18), transparent 70%), linear-gradient(140deg, #EEE1EC 0%, #F6EAD2 100%); border-color: rgba(123, 62, 84, 0.3); }
+.pm-age-card[data-age-mood="plum"] .pm-age-card__sticker { box-shadow: 0 0 0 1.5px var(--pm-brass), 0 0 0 4px #F6EEF2, 0 0 0 5px rgba(123, 62, 84, 0.25), 0 10px 20px -12px rgba(74, 48, 24, 0.5); }
+.pm-age-card[data-age-mood] .pm-age-card__comment { color: var(--pm-ink-secondary); }
+
+/* ---- 分析中 · starlit peacock twilight halo around the ritual art ---------- */
+.pm-analyzing-card.has-ritual { border-color: rgba(196, 146, 69, 0.6); background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90' viewBox='0 0 120 90'%3E%3Ccircle cx='14' cy='18' r='1' fill='%23F3DDA8'/%3E%3Ccircle cx='96' cy='12' r='1.2' fill='%23F3DDA8'/%3E%3Ccircle cx='60' cy='64' r='.8' fill='%23F3DDA8'/%3E%3Ccircle cx='108' cy='70' r='1' fill='%23F3DDA8' opacity='.7'/%3E%3Ccircle cx='30' cy='78' r='.8' fill='%23F3DDA8' opacity='.7'/%3E%3C/svg%3E") 0 0 / 120px 90px repeat-x,
+  radial-gradient(44% 130px at 50% 116px, rgba(240, 200, 120, 0.38), transparent 72%),
+  linear-gradient(180deg, #1C4744 0, #255C57 190px, #2F665F 246px, #9DBDB5 282px, #E6EDE5 318px, #FAF6EE 372px, #FAF6EE 100%); }
+.pm-analyzing-card.has-ritual::before { border-color: rgba(232, 207, 156, 0.35); }
+.pm-analyzing-card.has-ritual .pm-analyzing-art__caption { color: #F1DDAE; bottom: -30px; }
+.pm-analyzing-card.has-ritual .pm-analyzing-art__stars { border-color: rgba(232, 207, 156, 0.55); }
+/* On the night sky the painting glows as a moonlit disc instead of multiplying into the teal. */
+.pm-analyzing-card.has-ritual .pm-analyzing-art img { mix-blend-mode: normal; }
+.pm-analyzing-card.has-ritual .pm-analyzing-art__glow { background: radial-gradient(circle, rgba(246, 214, 150, 0.55), rgba(246, 214, 150, 0) 70%); }
+
+/* ---- 结果 · risk-tinted care letter --------------------------------------- */
+.pm-app[data-mood="result-low"] .pm-care-note { background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(29, 86, 82, 0.08) 31px 32px), linear-gradient(180deg, #F7FBF6, #F8EFD9); }
+.pm-app[data-mood="result-medium"] .pm-care-note { background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(198, 106, 72, 0.09) 31px 32px), linear-gradient(180deg, #FFF8EA, #FAE6D6); }
+.pm-app[data-mood="result-high"] .pm-care-note { background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(123, 62, 84, 0.08) 31px 32px), linear-gradient(180deg, #FBF5F7, #F8EBD6); }
+
+/* ---- 记录 · peacock journal, three jewel stats, hammock empty -------------- */
+.pm-journal-banner { background: radial-gradient(80% 80% at 100% 100%, rgba(196, 146, 69, 0.18), transparent 70%), radial-gradient(70% 70% at 0% 0%, rgba(29, 86, 82, 0.10), transparent 70%), linear-gradient(150deg, #E2F0EC, #F6EDD8); border-color: rgba(29, 86, 82, 0.3); }
+.pm-insight { border-top-width: 3px; }
+.pm-insight:nth-child(1) { background: linear-gradient(170deg, #FBF0D8, #FDF8EE); border-top-color: var(--pm-saffron); }
+.pm-insight:nth-child(2) { background: linear-gradient(170deg, #F3E7EF, #FCF7F4); border-top-color: var(--pm-mulberry); }
+.pm-insight:nth-child(3) { background: linear-gradient(170deg, #E2F0EC, #F8F8F1); border-top-color: var(--pm-peacock); }
+.pm-records-trend { background: radial-gradient(70% 50% at 100% 0%, rgba(232, 223, 238, 0.7), transparent 70%), linear-gradient(180deg, #F6FAF7, #FBF6EC); }
+.pm-diary { background: radial-gradient(60% 40% at 0% 0%, rgba(214, 154, 66, 0.10), transparent 70%), linear-gradient(180deg, #FDF8F0, #F8F2F5); }
+.pm-history-item { background: linear-gradient(90deg, #EEF5F1, #FDF9F2 34%); }
+.pm-empty--painted .pm-empty__art { width: min(340px, 100%); }
+.pm-empty__art.pm-gypsy-art--wide .pm-gypsy-art__frame { aspect-ratio: 16 / 7; border-radius: 14px; box-shadow: 0 0 0 3px #FBF6EC, 0 0 0 4px var(--pm-brass-hair); }
+.pm-empty__art img { object-position: 50% 50%; }
+.pm-empty--painted h3 { margin-top: 6px; }
+
+/* ---- 我的 · rose courtyard, coat/stage tinted portraits, studio cards ------ */
+.pm-gallery-banner .pm-gypsy-art__frame { border-color: rgba(198, 106, 72, 0.6); box-shadow: 0 0 0 4px #FBEEE8, 0 0 0 5px var(--pm-brass-line), 0 18px 34px -20px rgba(74, 48, 24, 0.5); }
+.pm-gallery-card { position: relative; }
+.pm-gallery-card[data-tint="turquoise"] { background: radial-gradient(70% 60% at 0% 0%, rgba(214, 154, 66, 0.12), transparent 70%), linear-gradient(160deg, #E4F2EE, #FBF4E9); }
+.pm-gallery-card[data-tint="saffron"] { background: radial-gradient(70% 60% at 0% 0%, rgba(198, 106, 72, 0.10), transparent 70%), linear-gradient(160deg, #FCEFD8, #F8E5DA); }
+.pm-gallery-card[data-tint="plum"] { background: radial-gradient(70% 60% at 0% 0%, rgba(196, 146, 69, 0.14), transparent 70%), linear-gradient(160deg, #F1E5EF, #FAF0E2); }
+.pm-gallery-card[data-tint="sage"] { background: radial-gradient(70% 60% at 0% 0%, rgba(214, 154, 66, 0.10), transparent 70%), linear-gradient(160deg, #E9F0E5, #FAF5EB); }
+.pm-gallery-card__frame { position: relative; }
+.pm-gallery-card__sticker.pm-gypsy-sticker { position: absolute; right: -8px; bottom: -6px; width: 34px; box-shadow: 0 0 0 1.5px var(--pm-brass), 0 0 0 3px #FFF8EE, 0 6px 12px -6px rgba(74, 48, 24, 0.5); }
+.pm-account { background: radial-gradient(70% 70% at 100% 0%, rgba(214, 154, 66, 0.14), transparent 70%), linear-gradient(160deg, #FCF2E2, #FDF9F2); }
+.pm-me-weekly { background: radial-gradient(70% 70% at 100% 0%, rgba(198, 106, 72, 0.12), transparent 70%), linear-gradient(160deg, #FCEDE4, #FDF8F1); }
+.pm-me-model { background: radial-gradient(70% 60% at 100% 0%, rgba(29, 86, 82, 0.10), transparent 70%), linear-gradient(160deg, #E5F1ED, #F9F7F0); border-color: rgba(29, 86, 82, 0.3); }
+.pm-me-privacy { background: radial-gradient(70% 60% at 0% 0%, rgba(123, 62, 84, 0.08), transparent 70%), linear-gradient(160deg, #F6E8EC, #FCF6F0); border-color: rgba(123, 62, 84, 0.24); }
+.pm-disclaimer { background: linear-gradient(160deg, #FDF4EA, #FBF7EF); border: 1.5px solid rgba(198, 106, 72, 0.42); border-left: 3px solid var(--pm-brass); box-shadow: inset 0 0 0 3px rgba(253, 248, 240, 0.9), inset 0 0 0 4px rgba(196, 146, 69, 0.28); }
+
+/* ---- Profile / onboarding form keeps the rose-amber courtyard -------------- */
+.pm-app[data-mood="rose"] .pm-cat-form { background: radial-gradient(60% 40% at 100% 0%, rgba(198, 106, 72, 0.10), transparent 70%), linear-gradient(180deg, #FCF1EC, #FDF9F2); }
+.pm-app[data-mood="saffron"] .pm-cat-form { background: radial-gradient(60% 40% at 100% 0%, rgba(29, 86, 82, 0.08), transparent 70%), linear-gradient(180deg, #FDF5E6, #FDF9F2); }
+
+@media (prefers-reduced-motion: reduce) { .pm-age-card__sticker.pm-gypsy-sticker { animation: none; } }

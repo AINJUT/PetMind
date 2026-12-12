@@ -635,7 +635,7 @@
 
   /* ------------------------------------- Bohemian caravan · 吉普赛立绘 */
   /**
-   * The eight hand-painted Gypsy cat illustrations, served locally from assets/gypsy/.
+   * The fourteen hand-painted Gypsy cat illustrations & tapestry, served locally from assets/gypsy/.
    * w/h are the optimized pixel sizes so the browser reserves space (no layout shift).
    */
   var GYPSY_ART = {
@@ -646,7 +646,13 @@
     calm: { file: "result-calm-cat.jpg", w: 960, h: 720, alt: "阳光里，橘猫蜷在刺绣软垫上安睡，身旁是蕨草和一杯茶" },
     watch: { file: "result-watch-cat.jpg", w: 960, h: 720, alt: "新月下，灰白猫咪裹着流苏织毯安静休息" },
     records: { file: "records-journal-cat.jpg", w: 960, h: 540, alt: "三花猫趴在打开的手记旁，身边是星盘和摩洛哥花砖" },
-    gallery: { file: "me-gallery-cat.jpg", w: 960, h: 540, alt: "摩洛哥阳台上，布偶猫和橘猫各自卧在织纹软垫上" }
+    gallery: { file: "me-gallery-cat.jpg", w: 960, h: 540, alt: "摩洛哥阳台上，布偶猫和橘猫各自卧在织纹软垫上" },
+    tea: { file: "sticker-tea-cat.jpg", w: 960, h: 960, alt: "穿孔雀绿小马甲的胖橘猫捧着摩洛哥黄铜茶杯，眯眼微笑" },
+    kitten: { file: "sticker-kitten-play.jpg", w: 960, h: 960, alt: "睁着圆眼睛的小奶猫扑向一团带流苏的毛线球" },
+    senior: { file: "sticker-senior-sage.jpg", w: 960, h: 960, alt: "戴黄铜圆眼镜、披梅紫披肩的长毛老猫慈祥地笑着" },
+    grooming: { file: "sticker-grooming-cat.jpg", w: 960, h: 960, alt: "戴野花花冠的三花猫坐在摩洛哥地毯上开心地笑" },
+    hammock: { file: "empty-hammock-cat.jpg", w: 960, h: 540, alt: "橄榄树间的彩色编织吊床里，橘色虎斑猫蜷着安睡" },
+    tiles: { file: "tapestry-tile-band.jpg", w: 960, h: 540, alt: "摩洛哥花砖与基里姆织纹拼成的彩色装饰带" }
   };
   var GYPSY_BASE = "assets/gypsy/";
   function gypsyArtSrc(key) { var a = GYPSY_ART[key]; return a ? GYPSY_BASE + a.file : ""; }
@@ -679,10 +685,34 @@
     if (!a) return "";
     var frame = opts.frame || "arch";
     return '<figure class="pm-gypsy-art pm-gypsy-art--' + escapeHtml(frame) + " " + escapeHtml(opts.className || "") + '" data-gypsy-art="' + escapeHtml(key) + '">' +
-      '<span class="pm-gypsy-art__frame"><img src="' + GYPSY_BASE + a.file + '" alt="' + escapeHtml(a.alt) + '" width="' + a.w + '" height="' + a.h + '" decoding="async"' + (opts.lazy ? ' loading="lazy"' : "") + ">" +
+      '<span class="pm-gypsy-art__frame"><img src="' + GYPSY_BASE + a.file + '" alt="' + escapeHtml(a.alt) + '" width="' + a.w + '" height="' + a.h + '" ' + (opts.eager ? 'decoding="sync" loading="eager" fetchpriority="high"' : 'decoding="async"' + (opts.lazy ? ' loading="lazy"' : "")) + ">" +
       '<i class="pm-gypsy-art__corner pm-gypsy-art__corner--tl"></i><i class="pm-gypsy-art__corner pm-gypsy-art__corner--tr"></i><i class="pm-gypsy-art__corner pm-gypsy-art__corner--bl"></i><i class="pm-gypsy-art__corner pm-gypsy-art__corner--br"></i></span>' +
       (frame === "arch" || frame === "medallion" ? '<span class="pm-gypsy-art__crest">' + gypsyCrest({ size: 56 }) + "</span>" : "") +
       (opts.caption ? '<figcaption class="pm-gypsy-art__caption">' + escapeHtml(opts.caption) + "</figcaption>" : "") + "</figure>";
+  }
+
+  /**
+   * A small round cartoon sticker (no gilded frame): a quiet companion beside text, never a focal piece.
+   * opts: { className, size } — size only reserves the box; CSS decides the rendered size.
+   */
+  function gypsySticker(key, opts) {
+    opts = opts || {};
+    var a = GYPSY_ART[key];
+    if (!a) return "";
+    return '<span class="pm-gypsy-sticker ' + escapeHtml(opts.className || "") + '" data-gypsy-art="' + escapeHtml(key) + '" aria-hidden="true">' +
+      '<img src="' + GYPSY_BASE + a.file + '" alt="" width="' + a.w + '" height="' + a.h + '" decoding="async"' + (opts.lazy ? ' loading="lazy"' : "") + "></span>";
+  }
+
+  /**
+   * Life-stage jewel story for cat cards: kitten/young (< 3y) turquoise-apricot + playful kitten,
+   * adult (3–6y) saffron-terracotta + flower-crown calico, mature/senior (7y+) plum-gold + spectacled sage.
+   */
+  function stageArt(ageMonths) {
+    var m = Number(ageMonths);
+    if (ageMonths === null || ageMonths === undefined || ageMonths === "" || !isFinite(m) || m < 0) return null;
+    if (m < 36) return { key: "kitten", mood: "turquoise", label: "小探险家" };
+    if (m < 84) return { key: "grooming", mood: "saffron", label: "花冠旅伴" };
+    return { key: "senior", mood: "plum", label: "智慧长老" };
   }
 
   /** "今日旅车小签": a restrained daily fortune-style care line, picked by day. */
@@ -1101,8 +1131,9 @@
         '<div class="pm-age-card__body"><span class="pm-age-card__eyebrow">人类年龄小惊喜</span>' +
         '<p class="pm-age-card__comment">' + escapeHtml(opts.empty || "填一下年龄或生日，看看它相当于人类几岁吧~") + "</p></div></div>";
     }
-    return '<div class="pm-age-card" data-age-card data-stage="' + info.stage.key + '" data-tone="' + info.stage.tone + '" aria-live="polite">' +
-      '<span class="pm-age-card__badge">' + (info.stage.key === "baby" ? icon("heart", { size: 20 }) : pawIcon({ size: 20 })) + "</span>" +
+    var art = stageArt(info.ageMonths);
+    return '<div class="pm-age-card' + (art ? " has-sticker" : "") + '" data-age-card data-stage="' + info.stage.key + '" data-tone="' + info.stage.tone + '"' + (art ? ' data-age-mood="' + art.mood + '" data-age-art="' + art.key + '"' : "") + ' aria-live="polite">' +
+      (art ? gypsySticker(art.key, { className: "pm-age-card__sticker" }) : '<span class="pm-age-card__badge">' + (info.stage.key === "baby" ? icon("heart", { size: 20 }) : pawIcon({ size: 20 })) + "</span>") +
       '<div class="pm-age-card__body">' +
       '<span class="pm-age-card__eyebrow">人类年龄小惊喜 · ' + escapeHtml(info.ageText) + "</span>" +
       '<strong class="pm-age-card__headline">相当于人类约 <em class="pm-num">' + info.humanAge + "</em> 岁</strong>" +
@@ -1215,7 +1246,7 @@
     scoreDots: scoreDots, fgsCard: fgsCard, fgsPanel: fgsPanel,
     catFaceGuideSvg: catFaceGuideSvg, captureViewfinder: captureViewfinder, captureChecklist: captureChecklist, catFaceGuide: catFaceGuide,
     qualityGauge: qualityGauge, qualityGate: qualityGate,
-    GYPSY_ART: GYPSY_ART, gypsyArt: gypsyArt, gypsyArtSrc: gypsyArtSrc, gypsyCrest: gypsyCrest, gypsyDivider: gypsyDivider, caravanSlip: caravanSlip, CARAVAN_SLIPS: CARAVAN_SLIPS,
+    GYPSY_ART: GYPSY_ART, gypsyArt: gypsyArt, gypsySticker: gypsySticker, stageArt: stageArt, gypsyArtSrc: gypsyArtSrc, gypsyCrest: gypsyCrest, gypsyDivider: gypsyDivider, caravanSlip: caravanSlip, CARAVAN_SLIPS: CARAVAN_SLIPS,
     analyzingState: analyzingState, analyzingProgress: analyzingProgress, botanicalSprig: botanicalSprig, seasonStamp: seasonStamp,
     careTip: careTip, CARE_TIPS: CARE_TIPS, dailyNote: dailyNote, careNote: careNote, fgsEveryday: fgsEveryday,
     trendChart: trendChart, trendLegend: trendLegend, sparkline: sparkline, baselineProgress: baselineProgress, baselineDeviation: baselineDeviation,

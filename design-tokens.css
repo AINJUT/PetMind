@@ -1,6 +1,6 @@
 /* ==========================================================================
    PetMind Design Tokens · v3.0
-   Aesthetic: "Bohemian Cat Caravan · Tarot Botanical Journal" (吉普赛旅车手记)
+   Aesthetic: "Bohemian Cat Caravan · Tarot Botanical Journal" (吉普赛旅车手记) · v3.1 colorful jewel washes
    Sunlit parchment, peacock emerald, antique brass, terracotta, saffron, mulberry.
    100% local: system serif / sans stacks only, no web fonts or CDN requests.
    All component styles in style.css consume these variables only.
@@ -31,9 +31,9 @@
   --pm-accent-wash-strong: #EFDBC7;
 
   /* ---- Ink -------------------------------------------------------------- */
-  --pm-ink: #2A2320;            /* caravan walnut ink */
-  --pm-ink-secondary: #5E5249;
-  --pm-ink-muted: #8C7F73;
+  --pm-ink: #1D2A26;            /* deep forest charcoal: AA on every jewel tint */
+  --pm-ink-secondary: #3D4C47;
+  --pm-ink-muted: #66675E;
   --pm-ink-faint: #B3BAB6;
   --pm-ink-inverse: #F7EFE2;
 
@@ -80,6 +80,19 @@
   --pm-mulberry: #7B3E54;
   --pm-mulberry-wash: #F3E4E7;
   --pm-kilim-lattice: rgba(201, 154, 78, 0.06);
+  /* ---- Jewel watercolor palette (v3.1 · colorful caravan) ------------- */
+  /* Soft, low-saturation Morandi washes lifted from the 立绘: canvases + card tints only, never text. */
+  --pm-jewel-saffron: #F7E3C2;     /* sunlit saffron apricot */
+  --pm-jewel-turquoise: #D7ECE8;   /* Moroccan turquoise oasis mist */
+  --pm-jewel-terracotta: #F4DDD3;  /* warm terracotta rose blush */
+  --pm-jewel-peacock: #E4F0EC;     /* peacock-sage journal */
+  --pm-jewel-parchment: #F3EAD8;
+  --pm-jewel-lavender: #E8DFEE;    /* starlit lavender */
+  --pm-jewel-rose: #F5E2DE;        /* dusty rose courtyard */
+  --pm-jewel-amber: #F7EBDA;
+  --pm-jewel-plum: #ECE0EB;        /* mulberry dusty plum */
+  --pm-rail-emerald: #174744;      /* deep peacock rail header */
+  --pm-tile-band: url("assets/gypsy/tapestry-tile-band.jpg");
   --pm-shadow-tapestry: 0 1px 0 rgba(255, 250, 238, 0.8) inset, 0 2px 4px rgba(74, 48, 24, 0.06), 0 22px 44px -24px rgba(74, 48, 24, 0.38);
   --pm-shadow-gallery: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 2px 4px rgba(42, 36, 28, 0.05), 0 18px 40px -22px rgba(42, 36, 28, 0.32);
 

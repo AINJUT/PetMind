@@ -288,9 +288,11 @@ function pmTop(title, subtitle = "", eyebrow = "") {
   const sprig = UI?.botanicalSprig ? UI.botanicalSprig({className:"pm-masthead__sprig",size:72}) : "";
   return `<header class="pm-topbar"><div class="pm-topbar__brand">${mark}<span class="pm-topbar__title">PetMind</span></div></header><div class="pm-page-head pm-masthead"><div class="pm-masthead__text"><span class="pm-editorial-eyebrow">${esc(brow)}</span><h1>${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ""}${stamp}</div>${sprig}</div>`;
 }
-function pmEmpty(title, body, cta = "", compact = false) {
-  const art = UI?.illustration ? UI.illustration("empty") : "";
-  return `<div class="pm-empty${compact ? " pm-empty--compact" : ""}">${art}<h3>${title}</h3><p>${body}</p>${cta}</div>`;
+function pmEmpty(title, body, cta = "", compact = false, gypsy = "") {
+  // A resting 立绘 (e.g. the hammock cat) can replace the line illustration on calm, empty screens.
+  const painted = gypsy ? pmArt(gypsy,{frame:"wide",className:"pm-empty__art",lazy:true}) : "";
+  const art = painted || (UI?.illustration ? UI.illustration("empty") : "");
+  return `<div class="pm-empty${compact ? " pm-empty--compact" : ""}${painted ? " pm-empty--painted" : ""}">${art}<h3>${title}</h3><p>${body}</p>${cta}</div>`;
 }
 function pmAvatar(cat, size = "lg") {
   return UI?.avatar ? UI.avatar({coat:pmCatCoat(cat),size,name:cat?.name || "猫"}) : `<span class="pm-avatar pm-avatar--${size}">${esc(cat?.name?.slice(0,1) || "猫")}</span>`;
@@ -300,18 +302,22 @@ const pmCoatLabel = value => { const found = (UI?.CAT_COATS || []).find(item => 
 const pmCatMeta = cat => [cat?.breed || "待完善品种", pmCoatLabel(cat?.coat_color), ({short:"短毛",long:"长毛"})[cat?.coat_length]].filter(Boolean).join(" · ");
 // Bohemian caravan 立绘: purely decorative companions, never interactive, never data-bound.
 const pmArt = (key, opts = {}) => UI?.gypsyArt ? UI.gypsyArt(key, opts) : "";
+const pmSticker = (key, opts = {}) => UI?.gypsySticker ? UI.gypsySticker(key, opts) : "";
 const pmAgePill = cat => UI?.humanAgePill ? UI.humanAgePill(pmCatAgeMonths(cat)) : "";
 function pmPortraitCard() {
   if (!state.cat) return "";
   const note = UI?.dailyNote ? UI.dailyNote() : "";
-  const slip = UI?.caravanSlip ? `<p class="pm-caravan-slip"><em>今日旅车小签</em><span>${esc(UI.caravanSlip())}</span></p>` : "";
-  const art = pmArt("hero",{frame:"arch",className:"pm-caravan-hero__art"});
+  const badge = pmSticker("grooming",{className:"pm-caravan-slip__badge"});
+  const slip = UI?.caravanSlip ? `<p class="pm-caravan-slip${badge ? " has-badge" : ""}">${badge}<em>今日旅车小签</em><span>${esc(UI.caravanSlip())}</span></p>` : "";
+  // Above the fold on every reload: decode synchronously so the arch is never momentarily blank.
+  const art = pmArt("hero",{frame:"arch",className:"pm-caravan-hero__art",eager:true});
   return `<section class="pm-portrait-card${art ? " pm-caravan-hero" : ""}" aria-label="今日肖像"><div class="pm-caravan-hero__text"><span class="pm-editorial-eyebrow">DAILY PORTRAIT · 今日肖像</span>${pmCatHeader()}${note ? `<p class="pm-portrait-card__note"><em>今日小记</em>${esc(note)}</p>` : ""}${slip}</div>${art}</section>`;
 }
 function pmCareTipCard() {
   if (!UI?.careTip) return "";
   const tip = UI.careTip();
-  return `<section class="pm-card pm-care-tip" aria-label="今日照护灵感"><div class="pm-care-tip__head"><span class="pm-editorial-eyebrow">今日照护灵感</span>${UI.botanicalSprig ? UI.botanicalSprig({className:"pm-care-tip__sprig",size:44}) : ""}</div><h3 class="pm-care-tip__title">${esc(tip.title)}</h3><p class="pm-care-tip__text">${esc(tip.text)}</p></section>`;
+  const tea = pmSticker("tea",{className:"pm-care-tip__sticker"});
+  return `<section class="pm-card pm-care-tip${tea ? " has-sticker" : ""}" aria-label="今日照护灵感">${tea}<div class="pm-care-tip__copy"><div class="pm-care-tip__head"><span class="pm-editorial-eyebrow">今日照护灵感</span>${UI.botanicalSprig ? UI.botanicalSprig({className:"pm-care-tip__sprig",size:44}) : ""}</div><h3 class="pm-care-tip__title">${esc(tip.title)}</h3><p class="pm-care-tip__text">${esc(tip.text)}</p></div></section>`;
 }
 function pmCatHeader() {
   if (!state.cat) return "";
@@ -533,7 +539,9 @@ function pmTodayStatus() {
   if (summary.observed_today && isDemo(latest || {})) { eyebrow = "今日观察 · 流程演示"; headline = "最近一次为演示记录"; line = "演示数据不生成疼痛风险结论。"; }
   else if (summary.observed_today) { eyebrow = "今日疼痛风险"; headline = UI?.riskBadge ? UI.riskBadge(pmRisk(summary.today_risk_level || latest?.risk_level),{large:true}) : ""; line = `最近分析时间：${pmDate(summary.latest_observation_at)}`; }
   const fact = (label, value, unit = "") => `<div class="pm-fact"><span class="pm-fact__label">${label}</span><strong class="pm-fact__value pm-num">${value}${unit ? `<em>${unit}</em>` : ""}</strong></div>`;
-  return `<section class="pm-today pm-today--status"><span class="pm-eyebrow">${eyebrow}</span><div class="pm-today__headline">${headline}</div><p class="pm-today__line">${line}</p><div class="pm-today__facts">${fact("累计观察",summary.total_observations || 0,"次")}${fact("近 7 日",summary.observed_days_last_7 || 0,"天")}${fact("最近照片质量",quality == null ? "暂无" : esc(quality),quality == null ? "" : "/100")}</div></section>`;
+  // Unobserved today: the hammock cat naps across the top of the card, a gentle nudge rather than an alarm.
+  const nap = summary.observed_today ? "" : pmArt("hammock",{frame:"wide",className:"pm-today__nap"});
+  return `<section class="pm-today pm-today--status${nap ? " has-nap" : ""}">${nap}<span class="pm-eyebrow">${eyebrow}</span><div class="pm-today__headline">${headline}</div><p class="pm-today__line">${line}</p><div class="pm-today__facts">${fact("累计观察",summary.total_observations || 0,"次")}${fact("近 7 日",summary.observed_days_last_7 || 0,"天")}${fact("最近照片质量",quality == null ? "暂无" : esc(quality),quality == null ? "" : "/100")}</div></section>`;
 }
 function pmConsentBlock() {
   const external = Boolean(state.capabilities?.face_analysis?.observation?.external_processing);
@@ -711,7 +719,7 @@ function pmTrendSection() {
   const baseline = data?.baseline;
   const plotted = points.filter(point => Number.isFinite(point.value));
   const empty = !real || (data && !plotted.length) ? pmTrendEmptyReason(pmRange) : null;
-  const chart = empty ? pmEmpty(empty.title,empty.body,"",true) : data ? UI.trendChart({points,width:pmCompactChart() ? 340 : 760,height:pmCompactChart() ? 220 : 260,baseline:baseline?.ready ? {mean:baseline.mean_pain_score,high:Number(baseline.mean_pain_score) + Number(baseline.deviation_delta || 0)} : null,catName:state.cat?.name}) : `<div class="pm-skeleton pm-skeleton--text"></div><div class="pm-skeleton pm-skeleton--text"></div>`;
+  const chart = empty ? pmEmpty(empty.title,empty.body,"",true,"hammock") : data ? UI.trendChart({points,width:pmCompactChart() ? 340 : 760,height:pmCompactChart() ? 220 : 260,baseline:baseline?.ready ? {mean:baseline.mean_pain_score,high:Number(baseline.mean_pain_score) + Number(baseline.deviation_delta || 0)} : null,catName:state.cat?.name}) : `<div class="pm-skeleton pm-skeleton--text"></div><div class="pm-skeleton pm-skeleton--text"></div>`;
   const baselineUI = !empty && baseline ? baseline.ready ? UI.baselineDeviation({catName:state.cat?.name,baselineMean:baseline.mean_pain_score,baselineHigh:Number(baseline.mean_pain_score || 0) + Number(baseline.deviation_delta || 0),today:baseline.latest_pain_score}) : UI.baselineProgress({count:baseline.valid_low_risk_count,target:10,catName:state.cat?.name}) : "";
   return `<section class="pm-card pm-records-trend"><div class="pm-card__head"><div><h2 class="pm-card__title">疼痛风险趋势</h2><p class="pm-card__sub">${pmRange === "all" ? "图表与下方列表均包含全部历史记录。" : "仅纳入真实、成功且质量合格的观察。"}</p></div></div><div id="trend-chart" class="pm-trend${empty ? " pm-trend--empty" : ""}">${chart}</div>${empty ? "" : UI.trendLegend ? UI.trendLegend({baseline:baseline?.ready}) : ""}${baselineUI ? `<div class="pm-records-baseline">${baselineUI}</div>` : ""}</section>`;
 }
@@ -860,7 +868,7 @@ function pmModelStatus() {
   const ready = caps.browse_only ? false : provider === "local-vision" ? caps.detector_loaded !== false && caps.pain_model_loaded !== false : provider === "multimodal" ? fa.observation?.configured !== false : provider === "contract-demo" ? true : null;
   const summary = caps.summary || (caps.browse_only ? "仅浏览模式：可查看档案与记录，暂不能发起新分析。" : provider === "local-vision" ? "本地模型负责质量检查、猫脸定位、48 点关键点与 FGS 五项评估。" : provider === "multimodal" ? "AI 看图服务负责观察参考，关键点由本地模型自动定位。" : provider === "contract-demo" ? "仅验证上传与任务流程，不生成健康结论。" : state.capabilities ? "分析服务尚未接入，档案与记录可正常使用。" : "正在读取服务状态…");
   const row = (label, value) => `<div class="pm-kv"><span>${label}</span><span>${value}</span></div>`;
-  return `<section class="pm-card pm-stack" aria-label="模型与服务状态"><div class="pm-card__head"><div><h2 class="pm-card__title">模型与服务状态</h2><p class="pm-card__sub">${esc(summary)}</p></div>${ready === true ? `<span class="pm-pill pm-pill--sage">运行中</span>` : ready === false ? `<span class="pm-pill pm-pill--cream">受限</span>` : ""}</div><div class="pm-kv-list">${row("分析模型",esc(pmProviderLabels[provider] || provider || "读取中"))}${row("模型版本",`<code>${esc(caps.model_version || fa.model_version || fa.contract || "读取中")}</code>`)}${caps.pain_model_tier ? row("疼痛模型层级",`<code>pain-${esc(caps.pain_model_tier)}</code>`) : ""}${row("运行设备",esc(pmDeviceLabel(caps.device) || (provider === "multimodal" ? "云端服务" : "读取中")))}${row("猫脸检测器",flag(caps.detector_loaded))}${row("疼痛评估模型",flag(caps.pain_model_loaded))}${row("医疗边界","仅健康观察，不是诊断")}</div></section>`;
+  return `<section class="pm-card pm-stack pm-me-model" aria-label="模型与服务状态"><div class="pm-card__head"><div><h2 class="pm-card__title">模型与服务状态</h2><p class="pm-card__sub">${esc(summary)}</p></div>${ready === true ? `<span class="pm-pill pm-pill--sage">运行中</span>` : ready === false ? `<span class="pm-pill pm-pill--cream">受限</span>` : ""}</div><div class="pm-kv-list">${row("分析模型",esc(pmProviderLabels[provider] || provider || "读取中"))}${row("模型版本",`<code>${esc(caps.model_version || fa.model_version || fa.contract || "读取中")}</code>`)}${caps.pain_model_tier ? row("疼痛模型层级",`<code>pain-${esc(caps.pain_model_tier)}</code>`) : ""}${row("运行设备",esc(pmDeviceLabel(caps.device) || (provider === "multimodal" ? "云端服务" : "读取中")))}${row("猫脸检测器",flag(caps.detector_loaded))}${row("疼痛评估模型",flag(caps.pain_model_loaded))}${row("医疗边界","仅健康观察，不是诊断")}</div></section>`;
 }
 function pmMePage() {
   const registered = api.tokens?.user_kind === "registered";
@@ -868,14 +876,17 @@ function pmMePage() {
   const cats = state.cats.map(cat => {
     const current = cat.id === state.cat?.id;
     const stage = UI?.catLifeStage ? UI.catLifeStage(pmCatAgeMonths(cat)) : null;
-    return `<li class="pm-gallery-card${current ? " is-current" : ""}"><span class="pm-gallery-card__frame">${pmAvatar(cat,"xl")}</span><span class="pm-gallery-card__body"><span class="pm-gallery-card__name">${esc(cat.name)}${current ? ` <span class="pm-pill pm-pill--sage">当前</span>` : ""}</span><span class="pm-gallery-card__meta">${esc(pmCatMeta(cat))}</span><span class="pm-gallery-card__tags">${pmAgePill(cat)}${stage ? `<span class="pm-stage-tag" data-tone="${esc(stage.tone)}">${esc(stage.title)}</span>` : ""}</span></span><span class="pm-gallery-card__actions">${current ? "" : `<button type="button" class="pm-btn pm-btn--tonal pm-btn--sm" data-switch-cat="${esc(cat.id)}">${pmIcon("check",16)}切换</button>`}<button type="button" class="pm-btn pm-btn--secondary pm-btn--sm" data-edit-cat="${esc(cat.id)}">${pmIcon("edit",16)}编辑</button></span></li>`;
+    // Each portrait gets a quiet jewel tint + mini life-stage sticker (sage when the age is unknown).
+    const look = UI?.stageArt ? UI.stageArt(pmCatAgeMonths(cat)) : null;
+    const sticker = look ? pmSticker(look.key,{className:"pm-gallery-card__sticker",lazy:true}) : "";
+    return `<li class="pm-gallery-card${current ? " is-current" : ""}" data-tint="${look ? look.mood : "sage"}"><span class="pm-gallery-card__frame">${pmAvatar(cat,"xl")}${sticker}</span><span class="pm-gallery-card__body"><span class="pm-gallery-card__name">${esc(cat.name)}${current ? ` <span class="pm-pill pm-pill--sage">当前</span>` : ""}</span><span class="pm-gallery-card__meta">${esc(pmCatMeta(cat))}</span><span class="pm-gallery-card__tags">${pmAgePill(cat)}${stage ? `<span class="pm-stage-tag" data-tone="${esc(stage.tone)}">${esc(stage.title)}</span>` : ""}</span></span><span class="pm-gallery-card__actions">${current ? "" : `<button type="button" class="pm-btn pm-btn--tonal pm-btn--sm" data-switch-cat="${esc(cat.id)}">${pmIcon("check",16)}切换</button>`}<button type="button" class="pm-btn pm-btn--secondary pm-btn--sm" data-edit-cat="${esc(cat.id)}">${pmIcon("edit",16)}编辑</button></span></li>`;
   }).join("");
   const pilot = state.pilot?.enabled && !state.pilot.invited ? `<section class="pm-card pm-stack"><h2 class="pm-card__title">试用邀请</h2><div class="pm-row pm-row--wrap"><input class="pm-input pm-grow" id="pilot-code" autocomplete="off" placeholder="输入邀请码"><button class="pm-btn pm-btn--secondary" id="claim-pilot">激活邀请</button></div></section>` : "";
   return pmTop("我的","猫咪档案、账户、隐私与服务状态都在这里。") + `<div class="pm-stack pm-stack--lg">
 <section aria-label="猫咪档案" class="pm-gallery-section">${pmArt("gallery",{frame:"wide",className:"pm-gallery-banner"})}<div class="pm-gallery-head"><span class="pm-editorial-eyebrow">PORTRAIT GALLERY · 摩洛哥阳台</span><h2 class="pm-section-label">我的猫咪画册</h2></div>${cats ? `<ul class="pm-gallery">${cats}</ul>` : `<p class="pm-hint">还没有猫咪档案，添加第一只，一起温柔守护它吧。</p>`}<button type="button" class="pm-btn pm-btn--tonal pm-btn--block pm-me-add" data-go="new-cat">${pmIcon("plus",18)}添加猫咪</button></section>
 <section class="pm-card pm-account" aria-label="账户状态"><div class="pm-account__who"><span class="pm-account__avatar">${pmIcon("user",22)}</span><div class="pm-account__text"><span class="pm-pill ${registered ? "pm-pill--sage" : "pm-pill--outline"}">${registered ? "邮箱账户" : "游客账户"}</span><h2 class="pm-card__title">${registered ? esc(api.tokens?.email) : "升级为邮箱账户"}</h2><p class="pm-card__sub">${registered ? "已登录，可在其他设备登录查看同一份记录。" : "注册后会保留当前猫咪档案与观察记录，并可在其他设备登录。"}</p></div></div>${registered ? `<button class="pm-btn pm-btn--secondary" id="logout">${pmIcon("logout",18)}退出登录</button>` : `<button class="pm-btn pm-btn--primary" id="auth">注册或登录</button>`}</section>${pilot}
-<div class="pm-grid pm-grid--2 pm-me-grid"><section class="pm-card"><h2 class="pm-card__title">本周有效健康观察</h2><strong class="pm-num pm-big-num">${weekly ?? 0}</strong><p class="pm-hint">仅统计真实、成功且质量合格的观察。</p></section>${pmModelStatus()}</div>
-<section class="pm-card pm-stack" aria-label="隐私与授权"><h2 class="pm-card__title">隐私与授权</h2><div class="pm-row pm-row--between"><div><strong>允许用于改善 AI</strong><p class="pm-card__sub">与单次分析授权完全独立，默认关闭，可随时关闭。</p></div><button class="pm-switch" id="training" role="switch" aria-checked="${state.training}" aria-label="允许用于改善 AI"><span></span></button></div><p class="pm-text-secondary">照片仅按你的单次授权完成分析。单条记录可在结果页删除；猫咪档案可在编辑页删除；也可以一次删除全部个人数据。</p><div class="pm-row pm-row--wrap"><button class="pm-btn pm-btn--danger" id="clear">${pmIcon("trash",18)}删除全部个人数据</button></div></section>
+<div class="pm-grid pm-grid--2 pm-me-grid"><section class="pm-card pm-me-weekly"><h2 class="pm-card__title">本周有效健康观察</h2><strong class="pm-num pm-big-num">${weekly ?? 0}</strong><p class="pm-hint">仅统计真实、成功且质量合格的观察。</p></section>${pmModelStatus()}</div>
+<section class="pm-card pm-stack pm-me-privacy" aria-label="隐私与授权"><h2 class="pm-card__title">隐私与授权</h2><div class="pm-row pm-row--between"><div><strong>允许用于改善 AI</strong><p class="pm-card__sub">与单次分析授权完全独立，默认关闭，可随时关闭。</p></div><button class="pm-switch" id="training" role="switch" aria-checked="${state.training}" aria-label="允许用于改善 AI"><span></span></button></div><p class="pm-text-secondary">照片仅按你的单次授权完成分析。单条记录可在结果页删除；猫咪档案可在编辑页删除；也可以一次删除全部个人数据。</p><div class="pm-row pm-row--wrap"><button class="pm-btn pm-btn--danger" id="clear">${pmIcon("trash",18)}删除全部个人数据</button></div></section>
 ${UI.disclaimer ? UI.disclaimer() : ""}</div>`;
 }
 const pmProfileCat = () => profileNew ? null : state.cats.find(cat => cat.id === profileCatId) || state.cat || null;
@@ -886,6 +897,20 @@ function pmProfile() {
 }
 
 /* ---------------------------------------------------------------- shell */
+/**
+ * Each screen paints its own soft jewel-toned canvas: 观察 saffron/turquoise/terracotta, 记录 peacock journal,
+ * 我的 rose-plum courtyard, 结果 follows the risk, 分析中 a celestial twilight. Presentational only.
+ */
+function pmMood() {
+  if (page === "records") return "peacock";
+  if (page === "me" || page === "profile") return "rose";
+  if (page === "result" && result) {
+    if (!isTerminal(result) || isDemo(result)) return "saffron";
+    const level = result.status === "unable" ? "unable" : pmRisk(result.risk);
+    return level === "low" ? "result-low" : level === "medium" ? "result-medium" : "result-high";
+  }
+  return pmAnalyzingActive && state.cat ? "twilight" : "saffron";
+}
 let pmRenderedPage = null;
 function render() {
   // While an analysis runs on 观察, never tear down #app: any render request (poll ticks, a
@@ -898,7 +923,7 @@ function render() {
   const content = page === "records" ? pmRecordsPage() : page === "me" ? pmMePage() : page === "profile" ? pmProfile() : page === "result" ? pmResultPage() || pmTodayPage() : pmTodayPage();
   const active = pmActiveNav();
   // The page entrance animation plays on navigation only; same-page updates never replay it.
-  const shell = `<div class="pm-app">${UI.rail({active})}<main class="pm-main"><div class="pm-content${samePage ? "" : " pm-enter"}" data-page="${page}">${content}</div></main>${UI.tabBar({active})}</div>`;
+  const shell = `<div class="pm-app" data-page="${page}" data-mood="${pmMood()}">${UI.rail({active})}<main class="pm-main"><div class="pm-content${samePage ? "" : " pm-enter"}" data-page="${page}">${content}</div></main>${UI.tabBar({active})}</div>`;
   const app = $("#app");
   if (app) app.innerHTML = shell;
   bind();
