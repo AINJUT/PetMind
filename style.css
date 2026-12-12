@@ -10,12 +10,12 @@
 
 /* ---------------------------------------------------------------- Layer 0 */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { font-size: 106.25%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0;
   background: var(--pm-bg);
   color: var(--pm-ink);
-  font: var(--pm-weight-regular) 14px/var(--pm-leading) var(--pm-font);
+  font: var(--pm-weight-regular) 0.875rem/var(--pm-leading) var(--pm-font);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

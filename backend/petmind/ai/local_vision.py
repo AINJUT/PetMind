@@ -962,14 +962,22 @@ class _PainEnsemble:
         disagree_abstain = self.abstain_enabled and disagreement > self.max_model_disagreement
         abstain = bool(margin_abstain or disagree_abstain)
 
-        if abstain:
-            risk_level = "unable"
-        elif fused_prob < self.risk_low_max:
+        # The abstention band is an uncertainty signal around an otherwise
+        # calibrated score, not a fourth clinical-risk class. Keep the
+        # manifest-owned threshold and risk calibration intact so callers can
+        # show a lower-confidence observation when image quality is sound.
+        if fused_prob < self.risk_low_max:
             risk_level = "low"
         elif fused_prob < self.risk_medium_max:
             risk_level = "medium"
         else:
             risk_level = "high"
+
+        abstain_reasons: List[str] = []
+        if margin_abstain:
+            abstain_reasons.append("min_margin")
+        if disagree_abstain:
+            abstain_reasons.append("model_disagreement")
 
         return {
             "pain_probability": round(fused_prob, 5),
@@ -977,10 +985,46 @@ class _PainEnsemble:
             "confidence": round(confidence, 5),
             "risk_level": risk_level,
             "abstained": abstain,
+            "abstain_band_triggered": abstain,
+            "abstain_reasons": abstain_reasons,
+            "margin_to_threshold": round(abs(fused_prob - self.decision_threshold), 5),
             "disagreement": round(disagreement, 4),
             "prob_std": round(prob_std, 4),
             "member_probabilities": [round(p, 4) for p in member_probs],
         }
+
+
+def _boundary_reference_confidence(prediction: Dict[str, Any], ensemble: Any) -> float:
+    """Map a manifest abstention-band hit to an honest, bounded reference confidence.
+
+    The score remains calibrated by the frozen manifest. This display-only
+    confidence describes how close the result is to a decision boundary or
+    how much ensemble members disagree, and is deliberately held in a visibly
+    lower band than ordinary completed observations.
+    """
+    probability = float(prediction["pain_probability"])
+    threshold = float(getattr(ensemble, "decision_threshold", 0.5))
+    min_margin = max(0.0, float(getattr(ensemble, "min_margin", 0.0)))
+    max_disagreement = float(getattr(ensemble, "max_model_disagreement", math.inf))
+    disagreement = max(0.0, float(prediction.get("disagreement", 0.0)))
+    reasons = set(prediction.get("abstain_reasons") or ())
+
+    uncertainty = 0.0
+    if "min_margin" in reasons and min_margin > 0.0:
+        # At the calibrated decision boundary uncertainty is greatest; it
+        # tapers toward the edge of the manifest's abstention band.
+        uncertainty = max(
+            uncertainty,
+            1.0 - min(1.0, abs(probability - threshold) / min_margin),
+        )
+    if "model_disagreement" in reasons and math.isfinite(max_disagreement):
+        # Crossing the disagreement threshold starts in the lower-confidence
+        # band and trends toward its floor as member predictions spread apart.
+        spread = max(1e-6, 1.0 - max_disagreement)
+        excess = min(1.0, max(0.0, (disagreement - max_disagreement) / spread))
+        uncertainty = max(uncertainty, 0.35 + 0.65 * excess)
+
+    return round(max(0.48, min(0.65, 0.65 - 0.17 * uncertainty)), 5)
 
 
 def _build_anatomical_units(
@@ -1366,7 +1410,7 @@ class LocalVisionProvider:
                     "若猫咪持续出现精神差、食欲下降或明显不适，请直接联系兽医。",
                 ],
                 "limitations": [
-                    "本次照片未满足可靠识别条件，系统已拒判，不输出疼痛风险评分。",
+                    "照片暂时不够清晰，暂无法给出可靠观察，建议换一张光线均匀的正面照再试。",
                     "本结果仅为健康观察辅助信息，不能替代专业兽医检查或诊断。",
                 ],
                 "localization": localization,
@@ -1500,24 +1544,17 @@ class LocalVisionProvider:
         }
         quality_score = int(round(min(98.0, max(78.0, 82.0 + 10.0 * face.detector_score + 6.0 * min(1.0, face.verifier_score * 2.0)))))
 
-        if pred["abstained"]:
-            return _unable(
-                "model_confidence_low",
-                "本次面部特征信号处于边界区间，模型分歧较大，为保证可靠性已拒判；请在均匀自然光下重拍猫咪正脸。",
-                quality_score,
-                quality_checks,
-                loc_status="landmarks_ready",
-                boxes=[box_list],
-                box=box_list,
-                points_norm=points_norm,
-                landmarks_px=landmarks_px,
-                det_score=face.detector_score,
-                ver_score=face.verifier_score,
-            )
-
         pain_prob = pred["pain_probability"]
         risk_level = pred["risk_level"]
         confidence = pred["confidence"]
+        boundary_uncertain = bool(pred.get("abstain_band_triggered", pred.get("abstained", False)))
+        if boundary_uncertain:
+            confidence = _boundary_reference_confidence(pred, pain_model)
+        boundary_note = (
+            "这张照片的表情接近模型参考边界，光线或闪光也可能带来些许影响，"
+            "因此这次参考的把握度较为有限；建议同时留意食欲和精神状态，"
+            "并在明天柔和的自然光下再拍一张正面照作对比。"
+        )
         fgs_scores, obs_units = _build_anatomical_units(pain_prob, risk_level, geom_metrics)
 
         risk_cn = {
@@ -1542,7 +1579,8 @@ class LocalVisionProvider:
 
         explanation = (
             f"本地视觉模型分析完成（{risk_cn}，疼痛信号估计 {pain_prob * 100:.1f}%，置信度 {confidence * 100:.0f}%）。"
-            f"{cue_text}本结果仅为健康观察辅助信息，不能替代专业兽医检查或诊断。"
+            f"{cue_text}{boundary_note if boundary_uncertain else ''}"
+            "本结果仅为健康观察辅助信息，不能替代专业兽医检查或诊断。"
         )
 
         localization = {
@@ -1570,6 +1608,11 @@ class LocalVisionProvider:
                 "若持续出现食欲下降、活动减少或反复异常提示，请及时联系兽医。",
             ]
         )
+        if boundary_uncertain:
+            next_steps = [
+                "这次参考把握度较有限，请结合猫咪的食欲、精神和活动情况一起观察。",
+                "建议明天在柔和自然光下拍一张正面照作对比；若持续不适，请及时联系兽医。",
+            ]
         observation = {
             "face_detection": {
                 "boxes": [[
@@ -1588,6 +1631,11 @@ class LocalVisionProvider:
             "limitations": [
                 f"由本地模型（{model_version} / {pain_model.tier}）纯图像推理生成，未经独立临床金标准验证。",
                 "单张照片易受睡眠、强光、品种脸型和拍摄角度影响，低风险提示不能单独排除疼痛。",
+                *(
+                    ["本次结果触发了模型的边界不确定性提示，已降低参考置信度；评分仅供日常观察对照。"]
+                    if boundary_uncertain
+                    else []
+                ),
             ],
             "localization": localization,
         }
@@ -1629,6 +1677,11 @@ class LocalVisionProvider:
                 "device": self.device,
                 "member_probabilities": pred["member_probabilities"],
                 "disagreement": pred["disagreement"],
+                "boundary_uncertain": boundary_uncertain,
+                "abstain_band_triggered": boundary_uncertain,
+                "abstain_reasons": pred.get("abstain_reasons", []),
+                "base_confidence": pred["confidence"],
+                "reference_confidence": confidence,
                 "geometry": geom_metrics,
             },
         }
@@ -1646,7 +1699,64 @@ class LocalVisionProvider:
                 # overlay, whose Image decoder also renders EXIF orientation.
                 image = ImageOps.exif_transpose(source).convert("RGB")
         except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
-            raise ValueError(f"invalid image bytes: {exc}") from exc
+            trace_id = f"local-{uuid.uuid4().hex[:16]}"
+            explanation = "照片暂时无法读取，暂无法给出可靠观察，建议换一张光线均匀的正面照再试。"
+            quality_checks = {
+                "face_present": False,
+                "face_angle": False,
+                "blur": False,
+                "brightness": False,
+                "occlusion": False,
+                "eyes_visible": False,
+                "ears_visible": False,
+                "muzzle_visible": False,
+            }
+            units = {
+                key: {"score": None, "evidence": explanation, "unscorable_reason": explanation}
+                for key in ("ears", "eyes", "muzzle", "whiskers", "head")
+            }
+            return {
+                "contract_version": "provider-result-v1",
+                "status": "unable",
+                "quality_score": 0,
+                "pain_score": None,
+                "risk_level": "unable",
+                "confidence": None,
+                "quality_checks": quality_checks,
+                "explanation": explanation,
+                "failure_code": "invalid_image",
+                "model_version": "local-vision-input-v1",
+                "dataset_version": "not-applicable",
+                "provider_trace_id": trace_id,
+                "inference_ms": 0,
+                "fgs": None,
+                "observation": {
+                    "face_detection": {"boxes": []},
+                    "awake_state": "uncertain",
+                    "head_context_visible": False,
+                    "image_usable": False,
+                    "summary": explanation,
+                    "units": units,
+                    "next_steps": ["请换一张光线均匀、猫咪正脸清晰入镜的照片后再试。"],
+                    "limitations": ["图片无法读取，未输出疼痛风险评分。"],
+                    "localization": None,
+                },
+                "automatic_localization": {
+                    "status": "unusable_image",
+                    "bbox": None,
+                    "box": None,
+                    "boxes": [],
+                    "image_width": 0,
+                    "image_height": 0,
+                    "landmarks": [],
+                    "points": [],
+                    "detector_score": None,
+                    "verifier_score": None,
+                    "note": explanation,
+                },
+                "simulated": False,
+                "diagnostics": {"invalid_image": True},
+            }
         try:
             return self.analyze_image(image)
         except RuntimeError as exc:

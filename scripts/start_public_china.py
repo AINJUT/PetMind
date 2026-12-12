@@ -350,6 +350,7 @@ def tunnel_command(args: argparse.Namespace, client: Path) -> list[str]:
         auth = subprocess.run(
             [str(client), "authtoken", args.authtoken],
             cwd=client.parent,
+            env=tunnel_environment("cpolar"),
             text=True,
             capture_output=True,
             check=False,
@@ -357,13 +358,22 @@ def tunnel_command(args: argparse.Namespace, client: Path) -> list[str]:
         if auth.returncode != 0:
             detail = redact((auth.stderr or auth.stdout or "cpolar authtoken failed").strip(), args.authtoken)
             raise RuntimeError(detail)
-        return [str(client), "http", str(args.web_port), *args.tunnel_arg]
+        return [str(client), "http", str(args.web_port), "-region=cn_top", "-log=stdout", *args.tunnel_arg]
     if not args.config:
         raise RuntimeError("frpc requires --config <frpc.toml-or-ini>")
     config = Path(args.config).expanduser().resolve()
     if not config.is_file():
         raise FileNotFoundError(f"frpc config does not exist: {config}")
     return [str(client), "-c", str(config), *args.tunnel_arg]
+
+
+def tunnel_environment(provider: str) -> dict[str, str]:
+    """Keep cpolar's direct China tunnel traffic out of any local VPN proxy."""
+    environment = dict(os.environ)
+    if provider == "cpolar":
+        for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+            environment.pop(name, None)
+    return environment
 
 
 def stop_process(process: subprocess.Popen[str] | None) -> None:
@@ -413,6 +423,7 @@ def main(argv: list[str] | None = None) -> int:
         tunnel_process = subprocess.Popen(
             command,
             cwd=client.parent,
+            env=tunnel_environment(args.provider),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

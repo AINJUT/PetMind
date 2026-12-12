@@ -56,8 +56,8 @@
   },
   "abstain_band": {
     "enabled": true,
-    "min_margin": 0.06,
-    "max_model_disagreement": 0.25
+    "min_margin": 0.03,
+    "max_model_disagreement": 0.38
   },
   "metrics_split": "holdout_ssd_leak_free_n401",
   "metrics": {

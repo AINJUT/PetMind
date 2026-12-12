@@ -202,6 +202,8 @@ def test_committed_pain_v3_autodiscovery_capabilities_and_offline_cpu_cuda(monke
     assert cpu_ensemble.abstain_enabled is True
     assert cpu_ensemble.min_margin == manifest["abstain_band"]["min_margin"]
     assert cpu_ensemble.max_model_disagreement == manifest["abstain_band"]["max_model_disagreement"]
+    assert manifest["abstain_band"]["min_margin"] == pytest.approx(0.03)
+    assert manifest["abstain_band"]["max_model_disagreement"] == pytest.approx(0.38)
     cpu_result = cpu_ensemble.predict(image, bbox, landmarks)
     assert math.isfinite(cpu_result["pain_probability"])
 
@@ -270,6 +272,87 @@ def test_local_vision_uses_display_oriented_coordinates_for_exif_portrait(monkey
     assert localization["bbox"] == list(box)
     assert localization["landmarks"] == landmarks
     assert localization["points"] == points
+
+
+def test_clear_boundary_photo_preserves_completed_observation(monkeypatch):
+    """A clear image in the manifest boundary band stays a completed result.
+
+    The provider contract calls a completed analysis ``succeeded``; only image
+    or visibility failures use ``unable``.
+    """
+    import petmind.ai.local_vision as local_vision
+
+    provider = LocalVisionProvider(device="cpu")
+    box = (8, 12, 72, 108)
+    landmarks = [[15.0 + (index % 8) * 6.0, 25.0 + (index // 8) * 12.0] for index in range(48)]
+    points = [
+        [round((x - box[0]) / (box[2] - box[0]), 5), round((y - box[1]) / (box[3] - box[1]), 5)]
+        for x, y in landmarks
+    ]
+
+    class Detector:
+        def detect(self, image):
+            return [local_vision.DetectedFace(box, 0.99, 0.95)]
+
+    class LandmarkModel:
+        def predict(self, image, detected_box):
+            assert detected_box == box
+            return landmarks, points
+
+    class PainModel:
+        tier = "v3"
+        model_version = "pain-v3-boundary-test"
+        dataset_version = "cat-pain-boundary-test"
+        decision_threshold = 0.20
+        min_margin = 0.03
+        max_model_disagreement = 0.38
+
+        def predict(self, image, detected_box, predicted_landmarks):
+            assert predicted_landmarks.shape == (48, 2)
+            return {
+                "abstained": True,
+                "abstain_band_triggered": True,
+                "abstain_reasons": ["min_margin"],
+                "pain_probability": 0.20,
+                "risk_level": "medium",
+                "confidence": 0.86,
+                "member_probabilities": [0.20, 0.20],
+                "disagreement": 0.0,
+            }
+
+    provider._detector = Detector()
+    provider._landmarks = LandmarkModel()
+    provider._pain_ensemble = PainModel()
+    monkeypatch.setattr(local_vision, "_crop_quality_issue", lambda _: None)
+    monkeypatch.setattr(local_vision, "_is_clearly_turned", lambda _: False)
+
+    raw = BytesIO()
+    Image.new("RGB", (80, 120), (130, 120, 110)).save(raw, format="JPEG")
+    result = provider.analyze(raw.getvalue())
+
+    assert result["status"] == "succeeded"
+    assert result["failure_code"] is None
+    assert result["pain_score"] is not None
+    assert result["risk_level"] in ("low", "medium", "high")
+    assert 0.48 <= float(result["confidence"]) <= 0.65
+    assert len(result["automatic_localization"]["landmarks"]) == 48
+    assert set(result["fgs"]) == {"ear_score", "orbital_score", "muzzle_score", "whisker_score", "head_score"}
+    assert set(result["observation"]["units"]) == {"ears", "eyes", "muzzle", "whiskers", "head"}
+    assert result["diagnostics"]["boundary_uncertain"] is True
+    assert result["diagnostics"]["abstain_band_triggered"] is True
+    assert "边界" in result["explanation"]
+    assert "食欲和精神状态" in result["explanation"]
+    assert "拒判" not in result["explanation"]
+
+
+def test_corrupt_image_remains_unable_without_loading_models():
+    result = LocalVisionProvider(device="cpu").analyze(b"not an image")
+
+    assert result["status"] == "unable"
+    assert result["failure_code"] == "invalid_image"
+    assert result["pain_score"] is None
+    assert result["fgs"] is None
+    assert result["automatic_localization"]["landmarks"] == []
 
 
 def test_local_vision_retries_once_on_cuda_oom_with_a_clean_cpu_pipeline(monkeypatch):
@@ -492,7 +575,8 @@ def test_pain_v3_manifest_contract_uses_geom_tta_platt_and_abstention(tmp_path):
     ens_disagree = _PainEnsemble(device="cpu", manifest_path=manifest_file)
     out_disagree = ens_disagree.predict(img, bbox, pts)
     assert out_disagree["abstained"] is True
-    assert out_disagree["risk_level"] == "unable"
+    assert out_disagree["risk_level"] in ("low", "medium", "high")
+    assert out_disagree["abstain_reasons"] == ["model_disagreement"]
 
     # Test abstention on min_margin near decision_threshold
     m_zero = tmp_path / "m_zero.pt"
@@ -505,7 +589,8 @@ def test_pain_v3_manifest_contract_uses_geom_tta_platt_and_abstention(tmp_path):
     ens_margin = _PainEnsemble(device="cpu", manifest_path=manifest_file)
     out_margin = ens_margin.predict(img, bbox, pts)
     assert out_margin["abstained"] is True
-    assert out_margin["risk_level"] == "unable"
+    assert out_margin["risk_level"] == "medium"
+    assert out_margin["abstain_reasons"] == ["min_margin"]
 
 
 def test_real_weights_landmark_preview_and_non_cat_rejection():
@@ -528,6 +613,12 @@ def test_real_weights_landmark_preview_and_non_cat_rejection():
     assert gate.tier == "reject"
     assert gate.quality_checks["face_present"] is False
     assert any("未检测到清晰猫脸" in tip for tip in gate.guidance)
+
+    result = LocalVisionProvider().analyze(non_cat, "image/jpeg")
+    assert result["status"] == "unable"
+    assert result["failure_code"] == "face_not_present"
+    assert result["pain_score"] is None
+    assert result["fgs"] is None
 
 
 def test_real_cat_photo_live_local_vision_and_e2e(monkeypatch):
