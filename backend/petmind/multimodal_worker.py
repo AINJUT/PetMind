@@ -16,6 +16,7 @@ logger = logging.getLogger("petmind.multimodal_worker")
 def process_multimodal_job(db, job, settings):
     analysis_id, media_id, lease_owner = job.id, job.media_id, job.lease_owner
     attempt_count = job.attempt_count + 1
+    local = settings.analysis_provider == "local"
     deadline=job.deadline_at
     from .security import as_aware
     from .pilot_quota import settle_quota
@@ -30,7 +31,7 @@ def process_multimodal_job(db, job, settings):
         expire_overdue(db,utcnow(),analysis_id);db.commit();return True
     claimed = db.execute(update(Analysis).where(
         Analysis.id == analysis_id, Analysis.status == AnalysisStatus.queued,
-    ).values(status=AnalysisStatus.processing, provider="multimodal", attempt_count=attempt_count,
+    ).values(status=AnalysisStatus.processing, provider=settings.analysis_provider, attempt_count=attempt_count,
              lease_owner=lease_owner, lease_expires_at=job.lease_expires_at,
              processing_started_at=utcnow()).execution_options(synchronize_session=False))
     db.expire(job)  # Discard ORM lease dirtiness; the conditional UPDATE owns the claim.
@@ -41,11 +42,11 @@ def process_multimodal_job(db, job, settings):
     try:
         consent = db.scalar(select(AnalysisConsent).where(
             AnalysisConsent.analysis_id == analysis_id,
-            AnalysisConsent.policy_version == "vision-external-v1",
+            AnalysisConsent.policy_version == ("P0-2026-09" if local else "vision-external-v1"),
             AnalysisConsent.revoked_at.is_(None),
         ))
         if consent is None:
-            raise ProviderDispatchError("external_consent_required", False)
+            raise ProviderDispatchError("analysis_consent_required" if local else "external_consent_required", False)
         media = db.get(MediaAsset, media_id)
         if media is None:
             raise ProviderDispatchError("storage_unavailable", False)
@@ -72,19 +73,27 @@ def process_multimodal_job(db, job, settings):
         remaining=(as_aware(deadline)-utcnow()).total_seconds() if deadline else settings.multimodal_timeout_seconds
         if remaining<=0:raise ProviderDispatchError('evaluation_deadline_exceeded',False)
         call_settings=settings.model_copy(update={'multimodal_timeout_seconds':min(settings.multimodal_timeout_seconds,remaining)})
-        dispatched=True
-        result = MultimodalProvider(call_settings).analyze(raw, content_type)
+        if local:
+            from .local_pain import analyze
+            result = analyze(raw)
+        else:
+            dispatched=True
+            result = MultimodalProvider(call_settings).analyze(raw, content_type)
         response_received=True;observed_usage=result.usage
         if settings.pilot_enabled:record_attempt(db,analysis_id,attempt_id,observed_usage,'completed')
         if deadline and as_aware(deadline)<=utcnow():raise ProviderDispatchError('evaluation_deadline_exceeded',False)
         report = result.report
         report.localization = localize_observation(raw, report)
-        has_scores = report.image_usable and any(unit.score is not None for unit in report.unit_values)
+        if local:
+            report.localization.detection_source = "local_ssd"
+            has_scores = report.image_usable and report.local_prediction is not None
+        else:
+            has_scores = report.image_usable and any(unit.score is not None for unit in report.unit_values)
         values = dict(
             status=AnalysisStatus.succeeded if has_scores else AnalysisStatus.unable,
             observation=report.model_dump(), explanation=report.summary,
             provider_job_id=result.response_id, provider_trace_id=result.response_id,
-            model_version=result.model, dataset_version=None, contract_version=PROMPT_VERSION,
+            model_version=result.model, dataset_version=None, contract_version=result.model if local else PROMPT_VERSION,
             inference_ms=result.inference_ms, simulated=False,
             pain_score=None, risk_level=None, confidence=None, quality_score=None, quality_checks=None,
             failure_code=None if has_scores else "observation_unscorable", completed_at=utcnow(),

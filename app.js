@@ -11,13 +11,13 @@ const pilotErrorHints={local_browse_only:"当前仅浏览模式，请启动观�
 const err=e=>pilotErrorHints[e?.detail]||({401:"登录状态已失效",403:"没有操作权限",409:"当前状态不允许此操作",422:"填写内容不完整",429:"操作过于频繁，请稍后再试"}[e?.status]||e?.message||"服务暂时不可用");
 const catFrom=c=>c&&({id:c.id,name:c.name,birth:c.birth_date,breed:c.breed||"",coat:[c.coat_color,c.coat_length].filter(Boolean).join(" · "),coat_color:c.coat_color||"",coat_length:c.coat_length||"unknown",weight:c.weight_kg||"",sex:({male:"男孩子",female:"女孩子",unknown:"未知"}[c.sex]||"未知"),neutered:c.neutered==null?"未知":c.neutered?"已绝育":"未绝育",condition:c.chronic_conditions||"",surgery:c.recent_surgery||""});
 const recordFrom=a=>({id:a.id,media_id:a.media_id,date:a.created_at,status:a.status,failure:a.failure_code,risk:a.status==="unable"?"unable":a.status==="succeeded"?a.risk_level:null,fgsSummary:a.fgs_summary||null,observation:a.observation||null,observationSummary:a.observation_summary||null,explanation:a.explanation||null,scores:a.fgs?[a.fgs.ear_score,a.fgs.orbital_score,a.fgs.muzzle_score,a.fgs.whisker_score,a.fgs.head_score]:null,confidence:a.confidence==null?null:Math.round(a.confidence*100),quality:a.quality_score==null?"—":a.quality_score,trace:a.provider_trace_id||null,contract:a.contract_version||null,cacheSource:a.cache_source_id||null,sourceCompleted:a.source_completed_at||null,imageExpired:a.image_expired||false,model:a.model_version||"reserved",dataset:a.dataset_version||"reserved",simulated:a.simulated,feedback:a.feedback});
-const recordLabel=r=>analysisStatusLabels[r.status]||(r.simulated?"演示记录":r.observation?(!r.observation.image_usable||r.observationSummary?.scorable_count===0?"无法判断":r.observationSummary?.total==null?"部分观察":r.observationSummary.action==="contact_vet"?"建议咨询兽医":"AI 观察参考"):riskLabels[r.risk])||"等待结果";
+const recordLabel=r=>r.observation?.local_prediction ? (r.observation.local_prediction.label==="pain"?"可能有疼痛表现":"未见明显疼痛表现") : analysisStatusLabels[r.status]||(r.simulated?"演示记录":r.observation?(!r.observation.image_usable||r.observationSummary?.scorable_count===0?"无法判断":r.observationSummary?.total==null?"部分观察":r.observationSummary.action==="contact_vet"?"建议咨询兽医":"AI 观察参考"):riskLabels[r.risk])||"等待结果";
 async function loadCatData(catId){const loadId=++catLoadId;const [list,summary]=await Promise.all([api.analyses(catId),api.summary(catId)]);if(state.cat?.id!==catId||loadId!==catLoadId)return;state.records=list.items.map(recordFrom);state.nextCursor=list.next_cursor;state.summary=summary}
 async function refresh(){const generation=catLoadId;let account;try{await api.ensureSession();account=api.tokens?.user_id;const [cats,consent,capabilities,pilot]=await Promise.all([api.cats(),api.consents(),api.capabilities(),typeof api.pilotStatus==="function"?api.pilotStatus():Promise.resolve(null)]);if(generation!==catLoadId||account!==api.tokens?.user_id)return;const selectedId=state.cat?.id;state.cats=cats.map(catFrom);state.cat=state.cats.find(cat=>cat.id===selectedId)||state.cats[0]||null;state.training=consent.training_consent;state.capabilities=capabilities;state.pilot=pilot;if(state.cat)await loadCatData(state.cat.id);else{state.records=[];state.nextCursor=null;state.summary=null}render()}catch(e){if(generation!==catLoadId||account!==api.tokens?.user_id)return;render();toast("无法连接服务："+err(e))}}
 async function selectCat(catId){const cat=state.cats.find(item=>item.id===catId);if(!cat||cat.id===state.cat?.id)return;state.cat=cat;state.records=[];state.nextCursor=null;state.summary=null;result=null;setPhotoUrl("");photoFile=null;render();try{await loadCatData(catId);if(state.cat?.id===catId)render()}catch(e){toast(err(e))}}
 let go=p=>{profileNew=p==="new-cat";page=profileNew?"profile":p;render();scrollTo(0,0)};
 const header=(title,sub)=>`<div class="heading"><div><h1>${title}</h1><p>${sub}</p></div></div>`;
-function table(showMore=false){return state.records.length?`<table class="table"><thead><tr><th>时间</th><th>结果</th><th>质量</th><th>来源</th><th></th></tr></thead><tbody>${state.records.map(r=>`<tr><td>${fmt(r.date)}</td><td><span class="status ${r.simulated?"pending":r.risk||"pending"}">${recordLabel(r)}</span></td><td>${r.simulated||r.quality==="—"?"—":r.quality+" / 100"}</td><td class="muted">${r.simulated?"合约模拟":r.model==="reserved"?"接口预留":"外部服务"}</td><td><button class="text-button" data-record="${r.id}">查看 →</button></td></tr>`).join("")}</tbody></table>${showMore&&state.nextCursor?'<button class="btn secondary" id="load-more">加载更多</button>':""}`:`<div class="empty">还没有观察记录</div>`}
+function table(showMore=false){return state.records.length?`<table class="table"><thead><tr><th>时间</th><th>结果</th><th>质量</th><th>来源</th><th></th></tr></thead><tbody>${state.records.map(r=>`<tr><td>${fmt(r.date)}</td><td><span class="status ${r.simulated?"pending":r.risk||"pending"}">${recordLabel(r)}</span></td><td>${r.simulated||r.quality==="—"?"—":r.quality+" / 100"}</td><td class="muted">${r.simulated?"合约模拟":r.model==="reserved"?"接口预留":r.model==="petmind-pain-coco-v2"?"本地模型":"外部服务"}</td><td><button class="text-button" data-record="${r.id}">查看 →</button></td></tr>`).join("")}</tbody></table>${showMore&&state.nextCursor?'<button class="btn secondary" id="load-more">加载更多</button>':""}`:`<div class="empty">还没有观察记录</div>`}
 function trend(){const rows=state.records.filter(r=>r.scores&&r.fgsSummary&&!r.simulated).slice(0,10).reverse();if(!rows.length){const hasMultimodal=state.records.some(r=>r.observation&&!r.simulated);return `<section class="card"><h3>健康趋势</h3><div class="empty">${hasMultimodal?"暂无可绘制记录（多模态日常观察暂不纳入连续评分趋势，请在历史记录中逐次对比）":"暂无可绘制记录"}</div></section>`;}const pts=rows.map((r,i)=>[45+i*510/Math.max(rows.length-1,1),120-r.scores.reduce((a,b)=>a+b,0)*9]);return `<section class="card"><div class="card-title"><h3>健康趋势 <span class="muted tiny">/ 已完成的真实观察</span></h3></div><svg class="chart" viewBox="0 0 600 150"><polyline points="${pts.map(p=>p.join(",")).join(" ")}" fill="none" stroke="#89a477" stroke-width="3"/>${pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="white" stroke="#89a477" stroke-width="2"/>`).join("")}</svg><div class="insight">趋势用于连续观察，不构成诊断或治疗建议。</div></section>`}
 function home(){const s=state.summary,last=state.records[0];return header("每一点变化，都值得被看见。",state.cat?`你好，${esc(state.cat.name)}的家长。`:"先创建猫咪档案，开始第一次观察。")+`<section class="hero"><div class="hero-copy"><div class="eyebrow">A LITTLE ATTENTION. A LOT OF LOVE.</div><h2>它不说，但你可以<br>多懂它一点。</h2><p>${state.capabilities?.provider==="contract-demo"?"当前为流程演示，不会根据照片生成健康结论。":"上传一张照片，完成一次可追溯的健康观察记录。"}</p><button class="btn" data-go="scan">开始观察 →</button></div></section><div class="stats"><div class="stat"><div><p>最近观察</p><strong>${last?recordLabel(last):"尚未观察"}</strong></div></div><div class="stat"><div><p>累计记录</p><strong>${s?.total_observations||0}<em>次</em></strong></div></div><div class="stat"><div><p>近 7 日观察</p><strong>${s?.observed_days_last_7||0}<em>天</em></strong></div></div></div><div class="grid">${trend()}<section class="card"><div class="card-title"><h3>我的猫咪</h3></div>${state.cats.length>1?`<div class="field"><label for="cat-select">当前猫咪</label><select id="cat-select">${state.cats.map(cat=>`<option value="${esc(cat.id)}" ${cat.id===state.cat?.id?"selected":""}>${esc(cat.name)}</option>`).join("")}</select></div>`:""}${state.cat?`<h2>${esc(state.cat.name)}</h2><p class="muted">${esc(state.cat.breed||"未填写品种")} · ${esc(state.cat.coat||"未填写毛色")}</p><div class="cat-details"><div><span>体重</span><b>${esc(state.cat.weight||"—")} kg</b></div><div><span>性别</span><b>${state.cat.sex}</b></div><div><span>绝育</span><b>${state.cat.neutered}</b></div></div>`:"<p class='muted'>尚未创建档案</p>"}${state.cat?'<button class="profile-link" data-go="profile">编辑档案 →</button>':""}<button class="profile-link" data-go="new-cat">新增猫咪 →</button></section></div><section class="card history-card"><div class="card-title"><h3>最近观察</h3><button class="text-button" data-go="history">查看全部 →</button></div>${table()}</section>`}
 function scan(){if(!state.cat)return header("先认识一下你的猫咪","创建档案后再开始观察。")+`<button class="btn" data-go="new-cat">创建档案</button>`;const demo=state.capabilities?.environment==="development"&&state.capabilities?.provider==="contract-demo";return header(demo?"验证观察流程":"开始一次健康观察",`为 ${esc(state.cat.name)} 上传照片`)+`<section class="flow card"><div class="card-title"><h3>选择猫脸照片</h3>${demo?'<span class="tag">开发环境合约验证</span>':""}</div><div class="upload ${photo?"has-photo":""}">${photo?`<p>已选择照片，点击此处更换</p>`:`<h3>JPG / PNG / WEBP</h3><p class="muted">最大 8MB</p>`}<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></div>${demo?'<button class="text-button" id="sample">生成示例图 →</button><div class="field"><label>模拟返回场景</label><select id="scenario">'+Object.entries(riskLabels).map(([k,v])=>`<option value="${k}" ${scenario===k?"selected":""}>${v}</option>`).join("")+'</select></div>':""}${imagePreviewSection()}${state.capabilities?.browse_only?`<p class="insight">当前仅浏览模式：可管理档案及历史，暂不能提交新的观察。</p>`:""}${state.pilot?.enabled?`<p class="insight">受邀试用剩余 ${esc(state.pilot.remaining)} 次（含在途预留）。${state.pilot.open?"合理拒判计次，技术失败不扣次。":"暂不能发起新评估，请检查邀请、期限、额度或联系负责人。历史记录仍可查看。"}</p>`:""}${state.pilot?.enabled?`<label class="check"><input id="upload-training" type="checkbox" ${state.training?"checked":""}>允许本账户照片进入待筛选训练池；关闭会撤回已有待筛选样本，不影响评估。模型评分仅为预标注。</label><p class="muted">原图及训练副本自首次上传保留30天；撤回训练不承诺消除已训练模型的影响。</p>`:""}${forceReanalysis?`<p class="insight">本次为主动重新分析。取得有效结果或合理拒判会占用一次额度。</p>`:""}<label class="check"><input id="consent" type="checkbox">${state.capabilities?.face_analysis?.observation?.external_processing?"我同意将照片交由配置的外部 AI 看图服务处理，用于本次观察参考。":"我同意将照片上传并仅用于本次分析。"}</label><div class="actions"><button class="btn" id="analyze" ${busy||state.capabilities?.browse_only||(state.pilot?.enabled&&!state.pilot.open)||(state.capabilities?.face_analysis?.observation?.enabled&&!state.capabilities.face_analysis.observation.configured)?"disabled":""}>上传并开始观察 →</button></div><p class="footer">${state.capabilities?.face_analysis?.observation?.configured?"系统自动定位猫脸及关键点，并保留完整照片进行观察；请拍到肩部。":state.capabilities?.face_analysis?.observation?.enabled?"AI 看图尚未配置完成，请在后台配置模型和密钥。":"健康评分尚未接入；关键点预览用于面部位置确认。"}</p></section>`}
@@ -120,7 +120,7 @@ const pmUI = typeof window !== "undefined" ? window.PetMindUI : null;
 const pmQualityTier = score => pmUI?.qualityTier ? pmUI.qualityTier(score) : (Number(score) >= 80 ? "pass" : Number(score) >= 60 ? "caution" : "reject");
 let pmQuality = null, pmQualityLoading = false, pmCaptureChecks = {cat:false,frontal:false,eyes:false,ears:false,muzzle:false,sharp:false,light:false};
 let pmCameraStream = null, pmFaceBox = null, pmLandmarks = null, pmTrendDays = 7, pmTrendData = null, pmHistoryRisk = "", pmHistoryStatus = "";
-let pmAnalysisStep = 0, pmCurrentAnalysis = null, pmCaptureTraining = false, pmAnalysisConsent = false, pmOpened = false, pmFeedbackAgreement = null;
+let pmAnalysisStep = 0, pmCurrentAnalysis = null, pmCaptureTraining = true, pmAnalysisConsent = true, pmOpened = false, pmFeedbackAgreement = null;
 
 function pmSafeTrack(eventName, payload = {}) {
   if (typeof api.trackEvent !== "function") return;
@@ -148,6 +148,7 @@ function pmEmpty(title, body, cta = "", compact = false) {
 function pmRecordBadge(row) {
   if (row.simulated) return `<span class="pm-pill pm-pill--sample">演示记录</span>`;
   if (!["succeeded","unable"].includes(row.status)) return `<span class="pm-pill pm-pill--outline">${esc(analysisStatusLabels[row.status] || "等待结果")}</span>`;
+  if (row.model === "petmind-pain-coco-v2") return `<span class="pm-pill pm-pill--outline">${esc(recordLabel(row))}</span>`;
   return pmUI?.riskBadge ? pmUI.riskBadge(pmRisk(row.risk)) : esc(recordLabel(row));
 }
 function pmTrendEmptyReason(days) {
@@ -272,7 +273,13 @@ function pmCapture() {
   const photoMarkup = pmCameraStream ? `<video id="camera-preview" autoplay muted playsinline></video>` : photo ? `<img src="${esc(photo)}" alt="待分析猫咪照片">` : "";
   const finder = pmUI?.captureViewfinder ? pmUI.captureViewfinder({checks:pmCaptureChecks,photo:photoMarkup,hint:"让猫咪正脸、双耳、双眼与口鼻清晰入镜。"}) : `<div class="pm-capture">${photoMarkup}</div>`;
   return pmTop("开始健康观察",`为 ${esc(state.cat.name)} 拍一张清晰的猫脸照片。`) +
-    `<div class="pm-stack pm-stack--lg">${pmCats()}<section class="pm-card pm-card--flat pm-capture-card">${finder}${pmUI?.captureChecklist ? `<div class="pm-capture-checks"><p class="pm-capture-checks__title">质量检查会确认以下 7 项</p>${pmUI.captureChecklist(pmCaptureChecks)}</div>` : ""}<div class="pm-shutter-row"><button class="pm-btn pm-btn--secondary" id="start-camera">打开相机</button>${pmCameraStream ? `<button class="pm-shutter is-ready" id="take-camera-photo" aria-label="拍照"></button>` : ""}<label class="pm-btn pm-btn--tonal" for="photo">上传照片</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><p class="pm-hint">支持 JPG / PNG / WEBP，最大 8MB。系统会自动完成质量检查与猫脸定位。</p></section>${photo ? `<section class="pm-card pm-stack"><div class="pm-row pm-row--between"><h2 class="pm-card__title">可选定位辅助</h2><button type="button" class="pm-link" id="toggle-face-helper">${pmFaceBox ? "收起" : "显示"}</button></div>${pmFaceBox ? `<canvas id="optional-face-box" aria-label="猫脸区域辅助预览"></canvas><button class="pm-btn pm-btn--secondary" id="preview-landmarks" ${pmFaceBox ? "" : "disabled"}>预览 48 点定位</button>${pmLandmarks ? `<p class="pm-notice pm-notice--sage">已获取 ${pmLandmarks.points?.length || 0} 个定位点；这只是非阻塞预览。</p>` : ""}` : `<p class="pm-hint">不需要此步骤也可继续，自动定位会在分析流程中完成。</p>`}</section>` : ""}<section class="pm-card pm-stack"><label class="pm-consent"><input id="consent" type="checkbox" ${pmAnalysisConsent ? "checked" : ""}><span><span class="pm-consent__title">仅用于完成此次分析 <i class=pm-req>*</i></span><span class="pm-consent__desc">单次观察授权，不会自动用于训练。</span></span></label><label class="pm-consent"><input id="training-opt-in" type="checkbox" ${pmCaptureTraining ? "checked" : ""}><span><span class="pm-consent__title">允许匿名用于改善 AI</span><span class="pm-consent__desc">可选，默认关闭；可随时在设置中撤回。</span></span></label>${state.capabilities?.browse_only ? `<div class="pm-notice pm-notice--slate">当前服务为仅浏览模式，暂不能提交新分析。</div>` : ""}</section></div>`;
+    `<div class="pm-stack pm-stack--lg">${pmCats()}<section class="pm-card pm-card--flat pm-capture-card">${finder}${pmUI?.captureChecklist ? `<div class="pm-capture-checks"><p class="pm-capture-checks__title">质量检查会确认以下 7 项</p>${pmUI.captureChecklist(pmCaptureChecks)}</div>` : ""}<div class="pm-shutter-row"><button class="pm-btn pm-btn--secondary" id="start-camera">打开相机</button>${pmCameraStream ? `<button class="pm-shutter is-ready" id="take-camera-photo" aria-label="拍照"></button>` : ""}<label class="pm-btn pm-btn--tonal" for="photo">上传照片</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><p class="pm-hint">支持 JPG / PNG / WEBP，最大 8MB。系统会自动完成质量检查与猫脸定位。</p></section>${photo ? `<section class="pm-card pm-stack"><div class="pm-row pm-row--between"><h2 class="pm-card__title">可选定位辅助</h2><button type="button" class="pm-link" id="toggle-face-helper">${pmFaceBox ? "收起" : "显示"}</button></div>${pmFaceBox ? `<canvas id="optional-face-box" aria-label="猫脸区域辅助预览"></canvas><button class="pm-btn pm-btn--secondary" id="preview-landmarks" ${pmFaceBox ? "" : "disabled"}>预览 48 点定位</button>${pmLandmarks ? `<p class="pm-notice pm-notice--sage">已获取 ${pmLandmarks.points?.length || 0} 个定位点；这只是非阻塞预览。</p>` : ""}` : `<p class="pm-hint">不需要此步骤也可继续，自动定位会在分析流程中完成。</p>`}</section>` : ""}${state.capabilities?.browse_only ? `<div class="pm-notice pm-notice--slate">当前服务为仅浏览模式，暂不能提交新分析。</div>` : ""}</div>`;
+}
+function pmPhotoConsent() {
+  return `<div class="pm-stack pm-photo-consent">
+    <label class="pm-consent"><input id="consent" type="checkbox" ${pmAnalysisConsent ? "checked" : ""}><span><span class="pm-consent__title">仅用于完成此次分析 <i class=pm-req>*</i></span><span class="pm-consent__desc">${state.capabilities?.face_analysis?.observation?.external_processing ? "同意将本张照片发送至外部 AI 服务，仅用于本次分析。" : "授权本次照片分析。"}训练授权可单独选择。</span></span></label>
+    <label class="pm-consent"><input id="training-opt-in" type="checkbox" ${pmCaptureTraining ? "checked" : ""}><span><span class="pm-consent__title">允许匿名用于改善 AI</span><span class="pm-consent__desc">默认勾选，可取消。开始分析时将开启账号训练授权，可在设置中撤回。</span></span></label>
+  </div>`;
 }
 function pmQualityPage() {
   const score = pmQuality?.quality_score;
@@ -281,8 +288,8 @@ function pmQualityPage() {
   const tier = pmQualityTier(score);
   const gate = pmUI?.qualityGate ? pmUI.qualityGate({score,dimensions:pmDimensions(pmQuality.quality_checks || pmQuality.checks,score),guidance:[...(pmQuality.guidance || []),...(pmQuality.reasons || []),...(pmQuality.tips || [])]}) : `<h2>照片质量 ${score}/100</h2>`;
   const warning = tier === "caution" ? `<div class="pm-notice pm-notice--amber">可信度可能下降。你仍可继续分析，或重新拍摄更清晰的正脸照片。</div>` : "";
-  const actions = tier === "reject" ? `<button class="pm-btn pm-btn--primary" id="quality-retry">重新拍摄</button>` : tier === "caution" ? `<button class="pm-btn pm-btn--secondary" id="quality-retry">重新拍摄</button><button class="pm-btn pm-btn--primary" id="analyze">仍然分析</button>` : `<button class="pm-btn pm-btn--secondary" id="quality-retry">重新拍摄</button><button class="pm-btn pm-btn--primary" id="analyze">开始 AI 分析</button>`;
-  return pmTop("照片质量检查","先确认这张照片适合进行健康观察。") + `<div class="pm-stack pm-stack--lg"><section class="pm-card">${gate}${warning}<div class="pm-row pm-row--actions">${actions}</div></section></div>`;
+  const actions = tier === "reject" ? `<button class="pm-btn pm-btn--primary" id="quality-retry">重新拍摄</button>` : tier === "caution" ? `<button class="pm-btn pm-btn--secondary" id="quality-retry">重新拍摄</button><button class="pm-btn pm-btn--primary" id="analyze" ${pmAnalysisConsent ? "" : "disabled"}>仍然分析</button>` : `<button class="pm-btn pm-btn--secondary" id="quality-retry">重新拍摄</button><button class="pm-btn pm-btn--primary" id="analyze" ${pmAnalysisConsent ? "" : "disabled"}>开始 AI 分析</button>`;
+  return pmTop("照片质量检查","先确认这张照片适合进行健康观察。") + `<div class="pm-stack pm-stack--lg"><section class="pm-card">${gate}${warning}${tier === "reject" ? "" : pmPhotoConsent()}<div class="pm-row pm-row--actions">${actions}</div></section></div>`;
 }
 function pmAnalyzing() {
   const photoMarkup = photo ? `<img src="${esc(photo)}" alt="正在处理的猫咪照片">` : "";
@@ -355,6 +362,39 @@ function pmTraceFooter(row) {
   if (!items.length) return "";
   return `<footer class="pm-trace" aria-label="模型与分析追溯信息">${pmIcon("doc",16)}${items.map(([label,value]) => `<span><em>${label}</em><code>${esc(value)}</code></span>`).join("")}${row.simulated ? `<span class="pm-pill pm-pill--sample">演示数据 · 非临床结果</span>` : ""}</footer>`;
 }
+function pmLocalCard(row) {
+  const prediction = row.observation?.local_prediction;
+  const usable = row.status === "succeeded" && !!prediction;
+  const alert = usable && prediction.label === "pain";
+  const multiple = row.observation?.localization?.status === "multiple_faces";
+  const title = !usable ? "这张照片看不清" : alert ? "猫咪可能有些疼" : "照片里没看出明显的疼痛表现";
+  const note = !usable ? (multiple ? "画面里有多只猫，无法确定要观察哪一只。" : "没有找到清晰的猫脸，这次无法判断。")
+    : alert ? "猫咪的表情可能和疼痛有关。建议联系兽医，描述你观察到的变化。"
+    : "单凭一张照片，仍不能排除疼痛。请留意猫咪和平时相比有没有变化。";
+  const tips = usable ? [["eye","留意日常变化","吃得比平时少、活动减少，或更常躲起来？"],
+    ["heart",alert ? "和兽医沟通" : "发现异常时","如果你觉得猫咪不舒服，请咨询兽医，无需等下次拍照。"]]
+    : [["camera","重新拍一张","让一只猫正对镜头，光线充足，双耳、眼睛和嘴巴都拍全。"]];
+  return `<section class="pm-card pm-outcome" data-tone="${!usable ? "retry" : alert ? "attention" : "observe"}">
+    <div class="pm-outcome-top">
+      <svg viewBox="0 0 112 112" aria-hidden="true" width="104" height="104" fill="none">
+        <circle cx="56" cy="56" r="54" fill="currentColor" opacity=".1"/>
+        <g stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M23 52 22 23 43 37Q56 33 69 37L90 23 89 52C101 99 11 99 23 52Z" fill="white"/>
+          <path d="M39 55v3m30-3v3M52 64h6l-3 3zM16 62l13 2m-11 8 11-3m65-7-13 2m12 8-12-3"/>
+          <circle cx="86" cy="85" r="18" fill="currentColor" stroke="white"/>
+          <path stroke="white" d="${!usable ? "M81 81a5 5 0 1 1 7 5l-2 2m0 5h.1" : alert ? "M86 76v10m0 6h.1" : "M79 84l5 5 9-10"}"/>
+        </g>
+      </svg>
+      <div><strong>${!usable ? "需要重拍" : alert ? "建议咨询兽医" : "继续观察"}</strong><h2>${title}</h2><p>${note}</p></div>
+    </div>
+    <div class="pm-outcome-tips">${tips.map(([icon,label,copy])=>`<div>${pmIcon(icon,24)}<div><b>${label}</b><p>${copy}</p></div></div>`).join("")}</div>
+    ${usable ? '<small>AI 只分析照片中的表情，不能代替兽医诊断。</small>' : '<button class="pm-btn pm-btn--primary" data-go="capture">重新拍摄</button>'}
+    <details><summary>查看分析详情</summary>
+      ${usable ? `<p>模型分数 ${esc(String(prediction.score))}，提示阈值 ${esc(String(prediction.threshold))}。分数不代表疼痛概率或严重程度。模型未经临床验证。</p>` : ""}
+      ${pmTraceFooter(row)}
+    </details></section>`;
+}
+
 function pmResultPage() {
   if (!result) return "";
   if (result.simulated) {
@@ -364,6 +404,9 @@ function pmResultPage() {
   }
   if (!["succeeded","unable"].includes(result.status)) {
     return pmTop("观察任务",pmDate(result.date)) + `<section class="pm-card"><h2>${esc(recordLabel(result))}</h2><p>${result.status === "failed" ? esc(analysisFailureHints[result.failure] || "任务发生技术错误，本次未生成健康观察结论。") : "任务仍在处理中，可先返回历史记录，稍后再查看。"}</p><div class="pm-row"><button class="pm-btn pm-btn--secondary" data-go="history">查看历史记录</button><button class="pm-btn pm-btn--primary" id="refresh-analysis">刷新状态</button>${result.status==="failed" ? `<button class="pm-btn pm-btn--tonal" id="retry-analysis">重新尝试</button>` : ""}</div></section>`;
+  }
+  if (result.model === "petmind-pain-coco-v2") {
+    return pmTop("猫咪观察结果",pmDate(result.date)) + `<div class="pm-stack pm-stack--lg">${pmLocalCard(result)}${pmFeedbackCard(result)}<button class="pm-btn pm-btn--secondary" data-go="history">查看历史记录</button><button class="pm-btn pm-btn--danger-soft" id="delete-record">删除记录</button></div>`;
   }
   const level = pmRisk(result.risk);
   const confidence = result.raw?.confidence == null ? null : Number(result.raw.confidence) * 100;
@@ -424,6 +467,7 @@ async function pmPreparePhoto(file, source = "upload") {
   if (!file) return;
   if (!/^image\/(jpeg|png|webp)$/.test(file.type || "")) { toast("请选择 JPG、PNG 或 WEBP 图片"); return; }
   if (file.size > 8 * 1024 * 1024) { toast("照片不能超过 8MB"); return; }
+  pmAnalysisConsent = true; pmCaptureTraining = true;
   pmStopCamera(); photoFile = file; forceReanalysis = false; pmLandmarks = null; pmFaceBox = null;
   setPhotoUrl(typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(file) : "");
   pmCaptureChecks = {cat:true,frontal:true,eyes:true,ears:true,muzzle:true,sharp:true,light:true};
@@ -596,7 +640,11 @@ bind = function () {
   on("#history-risk","onchange",event => { pmHistoryRisk = event.target.value; render(); });
   on("#history-status","onchange",event => { pmHistoryStatus = event.target.value; render(); });
   on("#photo","onchange",event => pmPreparePhoto(event.target.files?.[0]));
-  on("#consent","onchange",event => { pmAnalysisConsent = event.target.checked; });
+  on("#consent","onchange",event => {
+    pmAnalysisConsent = event.target.checked;
+    const analyze = $("#analyze");
+    if (analyze) analyze.disabled = !pmAnalysisConsent;
+  });
   on("#training-opt-in","onchange",event => { pmCaptureTraining = event.target.checked; });
   on("#start-camera","onclick",pmOpenCamera);
   on("#take-camera-photo","onclick",pmTakePhoto);
@@ -609,6 +657,7 @@ bind = function () {
   on("#retry-analysis","onclick",async () => {
     try {
       const blob = await api.mediaImage(result.media_id);
+      pmAnalysisConsent = true; pmCaptureTraining = true;
       photoFile = new File([blob],"retry-photo.jpg",{type:blob.type || "image/jpeg"});
       setPhotoUrl(URL.createObjectURL(photoFile)); forceReanalysis = true; pmQuality = {quality_score:80,quality_checks:{}}; page = "quality"; render();
     } catch (error) { toast("无法读取原图，请重新选择照片。" + err(error)); }

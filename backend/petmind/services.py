@@ -118,6 +118,9 @@ def create_analysis(
     if not consent:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="active analysis consent is required")
     settings = get_settings()
+    from .local_pain import ready, MODEL
+    if settings.analysis_provider == "local" and not ready():
+        raise HTTPException(status_code=503, detail="local model weights unavailable")
     if settings.analysis_provider == "multimodal":
         if not settings.multimodal_ready:
             raise HTTPException(status_code=503, detail="multimodal service is not configured")
@@ -141,7 +144,7 @@ def create_analysis(
         client_request_id=body.client_request_id,
         force_reanalysis=body.force_reanalysis,
         deadline_at=utcnow()+timedelta(seconds=120) if settings.analysis_provider=='multimodal' and reusable is None else None,
-        request_model=settings.multimodal_model if settings.analysis_provider=='multimodal' else None,
+        request_model=MODEL if settings.analysis_provider=="local" else settings.multimodal_model if settings.analysis_provider=='multimodal' else None,
         marker_rule_version=MARKER_VERSION if settings.analysis_provider=='multimodal' else None,
     )
     if settings.pilot_enabled:
@@ -198,7 +201,7 @@ def create_analysis(
         analysis.provider_job_id = "demo:{}".format(body.demo_scenario)
         analysis.status = AnalysisStatus.queued
     else:
-        analysis.provider = "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name
+        analysis.provider = settings.analysis_provider if settings.analysis_provider in ("local", "multimodal") else settings.provider_name
         analysis.provider_job_id = None
         analysis.status = AnalysisStatus.queued
     if reusable is not None:

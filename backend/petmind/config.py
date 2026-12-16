@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     pilot_request_ceiling_cny: Optional[Decimal] = Field(default=None,gt=0,le=100)
     pilot_pricing_version: str = ""
     pilot_pricing_valid_until: Optional[datetime] = None
-    analysis_provider: str = "demo"
+    analysis_provider: str = "local"
     multimodal_api_key: SecretStr = SecretStr("")
     openai_api_key: SecretStr = Field(default=SecretStr(""), validation_alias=AliasChoices("PETMIND_OPENAI_API_KEY", "OPENAI_API_KEY"))
     multimodal_api_format: Literal["responses", "chat_completions"] = "responses"
@@ -63,6 +63,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def reject_development_secrets_in_production(self):
+        if self.environment != "test" and self.analysis_provider in ("http", "multimodal"):
+            self.analysis_provider = "local"
         if self.analysis_provider == "multimodal":
             url = urlsplit(self.multimodal_base_url)
             if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
@@ -97,7 +99,7 @@ class Settings(BaseSettings):
 
     @property
     def multimodal_ready(self) -> bool:
-        return bool(self.multimodal_request_key.get_secret_value().strip() and self.multimodal_model.strip())
+        return self.analysis_provider == "multimodal" and bool(self.multimodal_request_key.get_secret_value().strip() and self.multimodal_model.strip())
 
     @property
     def cors_origin_list(self) -> List[str]:

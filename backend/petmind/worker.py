@@ -55,7 +55,7 @@ def recover_stale_jobs(db):
         )
     )
     for job in stale:
-        if job.provider=="multimodal":
+        if job.provider in ("local", "multimodal"):
             from .pilot_quota import settle_quota
             changed=db.execute(update(Analysis).where(Analysis.id==job.id,Analysis.status==job.status,Analysis.lease_owner==job.lease_owner,Analysis.lease_expires_at<now).values(status=AnalysisStatus.failed,failure_code="processing_timeout",completed_at=now,lease_owner=None,lease_expires_at=None).execution_options(synchronize_session=False))
             if changed.rowcount:settle_quota(db,job.id,"technical_failure")
@@ -93,7 +93,7 @@ def process_next_job(analysis_id=None) -> bool:
             return False
         job.lease_owner = str(uuid.uuid4())
         job.lease_expires_at = utcnow() + timedelta(seconds=settings.processing_timeout_seconds)
-        if settings.analysis_provider == "multimodal":
+        if settings.analysis_provider in ("local", "multimodal"):
             from .multimodal_worker import process_multimodal_job
             return process_multimodal_job(db, job, settings)
         if settings.analysis_provider != "demo":

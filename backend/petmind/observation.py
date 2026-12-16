@@ -54,7 +54,7 @@ class AutomaticLocalization(StrictObservationModel):
     box: Optional[Tuple[float, float, float, float]] = None
     points: List[Tuple[float, float]] = Field(default_factory=list, max_length=48)
     coordinate_space: Literal["face_box_normalized"] = "face_box_normalized"
-    detection_source: Literal["multimodal_model"] = "multimodal_model"
+    detection_source: Literal["multimodal_model", "local_ssd"] = "multimodal_model"
     landmark_source: Optional[Literal["local_catflw_48"]] = None
     note: str
 
@@ -113,6 +113,13 @@ class VisionObservationResponse(ObservationContent):
     head_context_visible: bool = Field(strict=True)
 
 
+class LocalPrediction(StrictObservationModel):
+    label: Literal["pain", "no_pain"]
+    score: float = Field(ge=0, le=1)
+    threshold: float = Field(ge=0, le=1)
+
+
 class ObservationReport(ObservationContent):
     """Persisted report, including optional server-generated localization."""
+    local_prediction: Optional[LocalPrediction] = None
     localization: Optional[AutomaticLocalization] = None

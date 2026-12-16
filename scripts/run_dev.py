@@ -19,6 +19,7 @@ def require_free_ports(ports):
     try:
         for port in ports:
             server=socket.socket()
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sockets.append(server)
             try:server.bind(('127.0.0.1',port))
             except OSError:raise RuntimeError(f'端口 {port} 已被占用。请先确认已有服务，不会自动终止其他进程。') from None
@@ -91,7 +92,9 @@ def main():
         print(f'主应用已就绪：http://127.0.0.1:{args.web_port}/',flush=True)
         if args.browse_only:print('当前仅浏览模式，未启动观察与清理Worker，不能处理新的评分任务。',flush=True)
         print('SQLite测试模式。关闭此终端或按Ctrl+C会停止本次启动的全部服务。',flush=True)
-        if not settings.multimodal_ready or settings.analysis_provider!='multimodal':print('AI观察尚未配置，请在后台配置后重启。当前不会生成真实观察评分。',flush=True)
+        if settings.analysis_provider == "local":
+            print("PetMind 本地 V2 分析模式，外部模型已禁用。", flush=True)
+        elif not settings.multimodal_ready or settings.analysis_provider!='multimodal':print('AI观察尚未配置，请在后台配置后重启。当前不会生成真实观察评分。',flush=True)
         if using_contract_demo:
             print('Contract-demo provider active: every result is marked simulated=true and is not a clinical observation.',flush=True)
         if args.smoke:return 0

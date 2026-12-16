@@ -323,6 +323,8 @@ class AnalysisOut(ORMModel):
     def observation_summary(self) -> Optional[dict]:
         if self.simulated or self.status not in (AnalysisStatus.succeeded, AnalysisStatus.unable) or self.observation is None:
             return None
+        if self.model_version == "petmind-pain-coco-v2":
+            return None
         return self.observation.reference_summary
 
     @computed_field

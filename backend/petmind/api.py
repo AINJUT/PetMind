@@ -156,23 +156,26 @@ def metrics():
 @router.get("/capabilities", response_model=CapabilityOut)
 def capabilities():
     settings = get_settings()
+    from .local_pain import ready, MODEL
+    local = settings.analysis_provider == "local"
+    configured = ready() if local else settings.analysis_provider == "multimodal" and settings.multimodal_ready
     return {
         "api_version": "v1",
         "browse_only": settings.local_browse_only,
         "environment": settings.environment,
-        "provider": "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
+        "provider": "local" if local else "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
         "face_analysis": {
-            "status": "reference_configured" if settings.analysis_provider == "multimodal" and settings.multimodal_ready else "reserved",
+            "status": "reference_configured" if configured else "reserved",
             "observation": {
-                "enabled": settings.analysis_provider == "multimodal",
-                "configured": settings.analysis_provider == "multimodal" and settings.multimodal_ready,
-                "kind": "multimodal_reference", "clinically_validated": False,
+                "enabled": local or settings.analysis_provider == "multimodal",
+                "configured": configured,
+                "kind": MODEL if local else "multimodal_reference", "clinically_validated": False,
                 "automatic_face_detection": True, "automatic_landmarks": True,
                 "external_processing": settings.analysis_provider == "multimodal",
             },
             "landmark_preview": preview_capability(),
-            "provider": "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
-            "contract": PROMPT_VERSION if settings.analysis_provider == "multimodal" else "provider-result-v1",
+            "provider": "local" if local else "contract-demo" if settings.analysis_provider == "demo" else "multimodal" if settings.analysis_provider == "multimodal" else settings.provider_name,
+            "contract": MODEL if local else PROMPT_VERSION if settings.analysis_provider == "multimodal" else "provider-result-v1",
             "accepted_inputs": ["image/jpeg", "image/png", "image/webp"],
         },
         "medical_boundary": "health_observation_only_not_diagnosis",
