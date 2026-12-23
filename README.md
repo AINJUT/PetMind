@@ -1,3 +1,5 @@
+> 本地主应用默认使用 [V4.1 高召回版](docs/local-pain-v41.md)，随仓库提供推理权重。V2 可在本地回退。
+
 > 2026-11-01 已冻结 [私邀试用 MVP v1.0](docs/superpowers/specs/2026-11-01-petmind-private-pilot-design.md)，开发与验收按 [实施清单](docs/superpowers/plans/2026-11-01-petmind-private-pilot.md) 推进。该文档描述目标，不代表所有控制功能已经完成。
 
 > 核心 MVP、唯一 P0：**识别猫咪痛苦程度**。猫脸检测、关键点及情绪观察均为辅助能力；检测准确率不代表痛苦程度评估准确率。后续以 [核心 MVP 与优先级](docs/mvp-priority.md) 为准。

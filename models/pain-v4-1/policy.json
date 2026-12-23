@@ -1,0 +1,116 @@
+{
+  "version": "petmind-v4.1",
+  "default": "recall80",
+  "modes": {
+    "recall80": {
+      "rule": "guard",
+      "reference": "recall80",
+      "threshold": 0.0,
+      "weights": {
+        "j_fine_91": 0.8,
+        "forest": 0.2
+      },
+      "original_cut": 0.6433685901723396,
+      "protect": 0.68,
+      "floor": 0.45353531263647223
+    },
+    "fusion_recall80": {
+      "rule": "blend",
+      "weights": {
+        "regions_819": 0.4,
+        "j_fine_91": 0.4,
+        "smooth": 0.2
+      },
+      "reference": "recall80",
+      "threshold": 0.7786731510947348,
+      "protect": 0.75
+    },
+    "primary": {
+      "rule": "guard",
+      "reference": "primary",
+      "threshold": 0.0,
+      "weights": {
+        "regions_819": 0.8,
+        "forest": 0.2
+      },
+      "original_cut": 0.7077363645839396,
+      "protect": 0.75,
+      "floor": 0.5013995416708769
+    },
+    "fusion_primary": {
+      "rule": "blend",
+      "weights": {
+        "regions_819": 0.4,
+        "forest": 0.1,
+        "base": 0.5
+      },
+      "reference": "primary",
+      "threshold": 0.912290023789888,
+      "protect": 0.795
+    },
+    "sensitive": {
+      "rule": "rescue",
+      "reference": "recall80",
+      "threshold": 0.0,
+      "guard": {
+        "rule": "guard",
+        "reference": "recall80",
+        "threshold": 0.0,
+        "weights": {
+          "j_fine_91": 0.8,
+          "forest": 0.2
+        },
+        "original_cut": 0.6433685901723396,
+        "protect": 0.68,
+        "floor": 0.45353531263647223
+      },
+      "recovery_cut": 0.8869975167162323,
+      "weights": {
+        "regions_819": 0.4,
+        "j_fine_91": 0.4,
+        "smooth": 0.2
+      }
+    }
+  },
+  "calibration": {
+    "base": [
+      "logit",
+      -7.351933358442911e-17,
+      0.978183255898022
+    ],
+    "forest": [
+      "logit",
+      -1.9573218077179406,
+      1.9555561858025632
+    ],
+    "j_fine_91": [
+      "raw",
+      -1.9688724204013606,
+      1.6533907761330078
+    ],
+    "regions_819": [
+      "raw",
+      -1.9751550584138164,
+      1.6334998742090499
+    ],
+    "smooth": [
+      "raw",
+      -1.6195241834116705,
+      1.7526407652089355
+    ]
+  },
+  "ensemble": {
+    "full": 0.5,
+    "fold_mean": 0.5
+  },
+  "decision": "score >= threshold",
+  "precedence": [
+    "recall80",
+    "sensitive",
+    "fusion_recall80"
+  ],
+  "primary_precedence": [
+    "primary",
+    "fusion_primary"
+  ]
+}

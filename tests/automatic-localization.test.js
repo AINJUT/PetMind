@@ -9,3 +9,14 @@ test('automatic overlay is read only and scales original pixel coordinates',asyn
  const canvas={isConnected:true,getContext:()=>({drawImage(){},strokeRect(...a){draws.push(a);},beginPath(){},arc(...a){draws.push(a.slice(0,2));},fill(){}})};
  try{await show(canvas,'blob:test',{image_width:200,image_height:100,boxes:[[20,10,180,90]],box:[20,10,180,90],points:[[.5,.5]]});assert.deepEqual(draws,[[40,20,320,160],[200,100]]);assert.equal(canvas.onpointerdown,undefined);}finally{global.Image=oldImage;}
 });
+
+test('V4.1 and V2 history use the local result card, without FGS or provider labels',()=>{
+  const c=appContext();
+  for(const model of ['petmind-v4.1-recall80','petmind-pain-coco-v2']){
+    c.row={model,status:'succeeded',date:'2026-12-23',observation:{local_prediction:{label:'pain'}}};
+    const html=vm.runInContext('result=row;state.records=[row];pmResultPage()+table()',c);
+    assert.match(html,/猫咪可能有些疼/);
+    assert.match(html,/本地模型/);
+    assert.doesNotMatch(html,/五项面部观察|外部服务/);
+  }
+});

@@ -93,7 +93,7 @@ def main():
         if args.browse_only:print('当前仅浏览模式，未启动观察与清理Worker，不能处理新的评分任务。',flush=True)
         print('SQLite测试模式。关闭此终端或按Ctrl+C会停止本次启动的全部服务。',flush=True)
         if settings.analysis_provider == "local":
-            print("PetMind 本地 V2 分析模式，外部模型已禁用。", flush=True)
+            print("PetMind 本地分析模式，外部模型已禁用。", flush=True)
         elif not settings.multimodal_ready or settings.analysis_provider!='multimodal':print('AI观察尚未配置，请在后台配置后重启。当前不会生成真实观察评分。',flush=True)
         if using_contract_demo:
             print('Contract-demo provider active: every result is marked simulated=true and is not a clinical observation.',flush=True)

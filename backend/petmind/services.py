@@ -118,7 +118,7 @@ def create_analysis(
     if not consent:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="active analysis consent is required")
     settings = get_settings()
-    from .local_pain import ready, MODEL
+    from .local_pain import ready, selected_model
     if settings.analysis_provider == "local" and not ready():
         raise HTTPException(status_code=503, detail="local model weights unavailable")
     if settings.analysis_provider == "multimodal":
@@ -144,7 +144,7 @@ def create_analysis(
         client_request_id=body.client_request_id,
         force_reanalysis=body.force_reanalysis,
         deadline_at=utcnow()+timedelta(seconds=120) if settings.analysis_provider=='multimodal' and reusable is None else None,
-        request_model=MODEL if settings.analysis_provider=="local" else settings.multimodal_model if settings.analysis_provider=='multimodal' else None,
+        request_model=selected_model() if settings.analysis_provider=="local" else settings.multimodal_model if settings.analysis_provider=='multimodal' else None,
         marker_rule_version=MARKER_VERSION if settings.analysis_provider=='multimodal' else None,
     )
     if settings.pilot_enabled:

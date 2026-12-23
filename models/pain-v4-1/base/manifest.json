@@ -1,0 +1,12 @@
+{
+  "version": "petmind-v4",
+  "training_sha256": "2a76496e302dc83ed6caeb3c887b923d1f0606083d31a8b41ffa11c7f3f691b7",
+  "files": {
+    "detector.pt": "1c27ac6fbc43a3afc0417c4bbfbbd64679749e3a0184b77609b28ad1bf6efba8",
+    "landmarks.pt": "2e1cdc0c9887fbb2a384080619bb73fe230a271a928421562062d2249d96c353",
+    "vision.pt": "029d9f7a4ebe6652816dc388f7d56a37420affd819ac28d74327f97d2eb213cb",
+    "geometry.npz": "9b9a8ae3316413f2e500dfc61682ea0010b6a8112d2016f380cc29774dbb67a0",
+    "config.json": "319bba2c772eb7d3cd4a63500566d872d6ec750d5b5e5c6b0b79c6a6a69c235d",
+    "pain.pt": "79ac86d2844a590bb04a5832f77e51accf92b9bc1626eab08fde0199c2d6afae"
+  }
+}

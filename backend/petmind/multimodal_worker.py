@@ -83,7 +83,8 @@ def process_multimodal_job(db, job, settings):
         if settings.pilot_enabled:record_attempt(db,analysis_id,attempt_id,observed_usage,'completed')
         if deadline and as_aware(deadline)<=utcnow():raise ProviderDispatchError('evaluation_deadline_exceeded',False)
         report = result.report
-        report.localization = localize_observation(raw, report)
+        if not local or report.localization is None:
+            report.localization = localize_observation(raw, report)
         if local:
             report.localization.detection_source = "local_ssd"
             has_scores = report.image_usable and report.local_prediction is not None

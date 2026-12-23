@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     pilot_pricing_version: str = ""
     pilot_pricing_valid_until: Optional[datetime] = None
     analysis_provider: str = "local"
+    local_pain_model: Literal["auto", "v41", "v2"] = "auto"
     multimodal_api_key: SecretStr = SecretStr("")
     openai_api_key: SecretStr = Field(default=SecretStr(""), validation_alias=AliasChoices("PETMIND_OPENAI_API_KEY", "OPENAI_API_KEY"))
     multimodal_api_format: Literal["responses", "chat_completions"] = "responses"

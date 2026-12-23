@@ -1,0 +1,88 @@
+{
+  "version": "petmind-v4",
+  "selection_sha256": "6ad98bb452d64fe8c09b1bd25f4904cc358623e8d344f775c278ba70814e356e",
+  "ensemble": {
+    "full": 0.5,
+    "fold_mean": 0.5
+  },
+  "landmark_method": "dino",
+  "recipes": {
+    "fusion": {
+      "thresholds": {
+        "accuracy": 0.8367654004746652,
+        "balanced": 0.7077363645839396,
+        "primary": 0.7077363645839396,
+        "recall70": 0.7080045067771696,
+        "recall80": 0.6433685901723396
+      },
+      "weights": {
+        "geo_control": 0.25,
+        "soft_fused": 0.75
+      },
+      "calibration": {
+        "geo_control": [
+          -2.616674861712072,
+          1.4706601880964305
+        ],
+        "soft_fused": [
+          -2.0618899760453786,
+          1.6264642370845308
+        ]
+      }
+    },
+    "shape_only": {
+      "thresholds": {
+        "accuracy": 0.8041474658003271,
+        "balanced": 0.6865205876802982,
+        "primary": 0.6823315823669095,
+        "recall70": 0.6936508266149947,
+        "recall80": 0.6386670972504531
+      },
+      "weights": {
+        "geo_control": 1.0
+      },
+      "calibration": {
+        "geo_control": [
+          -2.616674861712072,
+          1.4706601880964305
+        ]
+      }
+    },
+    "image_only": {
+      "thresholds": {
+        "accuracy": 0.861483295136277,
+        "balanced": 0.6803851511286726,
+        "primary": 0.6800971780117551,
+        "recall70": 0.6800971780117551,
+        "recall80": 0.6366119970376004
+      },
+      "weights": {
+        "visual_teacher": 1.0
+      },
+      "calibration": {
+        "visual_teacher": [
+          -2.007509056218558,
+          1.5386660134215566
+        ]
+      }
+    },
+    "global_baseline": {
+      "thresholds": {
+        "accuracy": 0.8948785302935498,
+        "balanced": 0.5175448449620537,
+        "primary": 0.5581824413891423,
+        "recall70": 0.5982255409578137,
+        "recall80": 0.5181834293378822
+      },
+      "weights": {
+        "image": 1.0
+      },
+      "calibration": {
+        "image": [
+          -3.5238442279860984,
+          2.278447747296727
+        ]
+      }
+    }
+  }
+}
